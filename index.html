@@ -3981,6 +3981,7 @@ class YonkeDB {
       "VENTA FINAL": part.venta_final,
       "FECHA DE VENTA": part.fecha_venta,
       "OBSERVACION": part.observacion || "",
+      fotos: Array.isArray(part.fotos) ? part.fotos : [],
       updated_at: part.updated_at,
       busquedas_info: part.busquedas_info || ""
     };
@@ -9662,39 +9663,87 @@ class ImagesManager {
   }
 
   async handleFileUpload(event) {
-    const files = event.target.files;
+    const input = event.target;
+    const files = input?.files;
     if (!files || files.length === 0 || !this.currentPartId) return;
 
     const part = window.yonkeDB.getPartById(this.currentPartId);
     if (!part) return;
 
-    if (!Array.isArray(part.fotos)) part.fotos = [];
+    const updatedFotos = Array.isArray(part.fotos) ? [...part.fotos] : [];
+    let addedCount = 0;
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       try {
         const compressedBase64 = await this.compressImage(file, 800, 0.75);
-        part.fotos.push(compressedBase64);
+        if (compressedBase64) {
+          updatedFotos.push(compressedBase64);
+          addedCount++;
+        }
       } catch (err) {
         console.error("Error al procesar imagen:", err);
       }
     }
 
-    window.yonkeDB.updatePart(part.id, { fotos: part.fotos });
-    this.renderCurrentPhotosInCameraModal(part);
-    if (window.salesManager) window.salesManager.renderPartsGrid();
+    if (input) input.value = "";
+    if (addedCount === 0) return;
 
+    const updatedPart = window.yonkeDB.updatePart(part.id, { fotos: updatedFotos });
+    const targetPart = updatedPart || part;
+    this.renderCurrentPhotosInCameraModal(targetPart);
+
+    if (window.salesManager) {
+      if (String(window.salesManager.selectedPartId) === String(part.id)) {
+        window.salesManager.activePhotoIndex = Math.max(0, updatedFotos.length - 1);
+        window.salesManager.renderGalleryML(updatedFotos, targetPart);
+      }
+      window.salesManager.renderPartsGrid();
+    }
+    if (window.appManager?.renderInventoryTable) {
+      window.appManager.renderInventoryTable();
+    }
+
+    if (updatedPart?._cloudSave) {
+      try {
+        await updatedPart._cloudSave;
+      } catch (err) {
+        console.error("Error al guardar foto en Supabase:", err);
+        alert("⚠️ La foto se cargó localmente, pero Supabase no confirmó el guardado en la nube: " + (err.message || err));
+      }
+    }
   }
 
-  deletePhoto(index) {
+  async deletePhoto(index) {
     if (!this.currentPartId) return;
     const part = window.yonkeDB.getPartById(this.currentPartId);
-    if (!part || !part.fotos) return;
+    if (!part || !Array.isArray(part.fotos)) return;
 
-    part.fotos.splice(index, 1);
-    window.yonkeDB.updatePart(part.id, { fotos: part.fotos });
-    this.renderCurrentPhotosInCameraModal(part);
-    if (window.salesManager) window.salesManager.renderPartsGrid();
+    const updatedFotos = [...part.fotos];
+    updatedFotos.splice(index, 1);
+
+    const updatedPart = window.yonkeDB.updatePart(part.id, { fotos: updatedFotos });
+    const targetPart = updatedPart || part;
+    this.renderCurrentPhotosInCameraModal(targetPart);
+
+    if (window.salesManager) {
+      if (String(window.salesManager.selectedPartId) === String(part.id)) {
+        window.salesManager.activePhotoIndex = Math.max(0, Math.min(window.salesManager.activePhotoIndex || 0, updatedFotos.length - 1));
+        window.salesManager.renderGalleryML(updatedFotos, targetPart);
+      }
+      window.salesManager.renderPartsGrid();
+    }
+    if (window.appManager?.renderInventoryTable) {
+      window.appManager.renderInventoryTable();
+    }
+
+    if (updatedPart?._cloudSave) {
+      try {
+        await updatedPart._cloudSave;
+      } catch (err) {
+        console.warn("Error al sincronizar eliminación de foto en Supabase:", err);
+      }
+    }
   }
 
   // Comprimir imagen usando Canvas HTML5 para que no pese nada y no agote almacenamiento local
