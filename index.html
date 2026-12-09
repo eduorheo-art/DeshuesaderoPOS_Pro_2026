@@ -4326,6 +4326,33 @@ class YonkeDB {
     this.persist();
   }
 
+  async getNextPartNumericId() {
+    let maxId = this.parts.reduce((max, p) => {
+      const n = Number(p?.id);
+      return Number.isInteger(n) && n > max ? n : max;
+    }, 0);
+
+    if (window.yonkeSupabaseClient && navigator.onLine) {
+      try {
+        const { data, error } = await window.yonkeSupabaseClient
+          .from("yonke_parts")
+          .select("id")
+          .order("id", { ascending: false })
+          .limit(1);
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const cloudMax = Number(data[0].id);
+          if (Number.isInteger(cloudMax) && cloudMax > maxId) {
+            maxId = cloudMax;
+          }
+        }
+      } catch (e) {
+        console.warn("No se pudo consultar el máximo id en Supabase, usando máximo local:", e);
+      }
+    }
+
+    return maxId + 1;
+  }
+
   // --- PIEZAS FUERA DE INVENTARIO (Pieza no catalogada vendida al momento) ---
   async processGhostPartSale({ pieza, vehiculo_origen, monto, compatibilidad = "", observacion = "", fotos = [], fecha_venta = "" }) {
     const price = Number(monto);
@@ -4347,9 +4374,11 @@ class YonkeDB {
     const timeFormatted = now.toTimeString().split(" ")[0];
     const currentBiz = this.getCurrentBusiness();
 
-    // 1. Se crea la pieza y se agrega al inventario como VENDIDA
+    // 1. Obtener siguiente código numérico consecutivo (bigint) automáticamente desde Supabase
+    let nextId = await this.getNextPartNumericId();
+
     const newPart = {
-      id: "P-FUERA-INV-" + Date.now(),
+      id: nextId,
       owner_id: this.ownerId,
       negocio: currentBiz,
       vehiculo_origen: vehiculo_origen || "Desconocido / Suelto",
@@ -4373,7 +4402,7 @@ class YonkeDB {
 
     const saleRecord = {
       id: "sale-gh-" + Date.now(),
-      pieza_id: newPart.id,
+      pieza_id: nextId,
       pieza_nombre: newPart.pieza,
       vehiculo_origen: newPart.vehiculo_origen,
       precio_base: price,
@@ -4392,29 +4421,26 @@ class YonkeDB {
 
     const nowIso = new Date().toISOString();
     if (window.yonkeSupabaseClient && navigator.onLine) {
-      const cleanPart = {
-        id: String(newPart.id),
-        vehiculo_origen: newPart.vehiculo_origen || "",
-        anio: String(newPart.anio || ""),
-        pieza: newPart.pieza || "",
-        fecha_venta: newPart.fecha_venta || null,
-        observacion: newPart.observacion || "",
-        estado: newPart.estado || "VENDIDO",
-        precio_base: Number(newPart.precio_base) || 0,
-        precio_minimo: Number(newPart.precio_minimo) || 0,
-        cantidad: 0,
-        venta_final: Number(newPart.venta_final) || 0,
-        compatibilidad: newPart.compatibilidad || "",
-        fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
-        ubicacion_patio: newPart.ubicacion_patio || "Venta directa",
-        updated_at: nowIso
-      };
-      if (newPart.owner_id) cleanPart.owner_id = newPart.owner_id;
-
-      let { error: partError } = await window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]);
-      if (partError && /column|does not exist|schema cache/i.test(partError.message || "")) {
+      const buildPartPayloads = (partIdNum) => {
+        const cleanPart = {
+          id: Number(partIdNum),
+          vehiculo_origen: newPart.vehiculo_origen || "",
+          anio: String(newPart.anio || ""),
+          pieza: newPart.pieza || "",
+          fecha_venta: newPart.fecha_venta || null,
+          observacion: newPart.observacion || "",
+          estado: newPart.estado || "VENDIDO",
+          precio_base: Number(newPart.precio_base) || 0,
+          precio_minimo: Number(newPart.precio_minimo) || 0,
+          cantidad: 0,
+          venta_final: Number(newPart.venta_final) || 0,
+          compatibilidad: newPart.compatibilidad || "",
+          fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
+          ubicacion_patio: newPart.ubicacion_patio || "Venta directa",
+          updated_at: nowIso
+        };
         const legacyPart = {
-          id: String(newPart.id),
+          id: Number(partIdNum),
           "MODELO": newPart.vehiculo_origen || "",
           "AÑO": String(newPart.anio || ""),
           "PIEZA": newPart.pieza || "",
@@ -4429,8 +4455,28 @@ class YonkeDB {
           fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
           updated_at: nowIso
         };
-        if (newPart.owner_id) legacyPart.owner_id = newPart.owner_id;
-        ({ error: partError } = await window.yonkeSupabaseClient.from("yonke_parts").insert([legacyPart]));
+        if (newPart.owner_id) {
+          cleanPart.owner_id = newPart.owner_id;
+          legacyPart.owner_id = newPart.owner_id;
+        }
+        return { cleanPart, legacyPart };
+      };
+
+      const insertPartWithId = async (partIdNum) => {
+        const { cleanPart, legacyPart } = buildPartPayloads(partIdNum);
+        let res = await window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]);
+        if (res.error && /column|does not exist|schema cache/i.test(res.error.message || "")) {
+          res = await window.yonkeSupabaseClient.from("yonke_parts").insert([legacyPart]);
+        }
+        return res;
+      };
+
+      let { error: partError } = await insertPartWithId(nextId);
+      if (partError && (partError.code === "23505" || /duplicate key/i.test(partError.message || ""))) {
+        nextId += 1;
+        newPart.id = nextId;
+        saleRecord.pieza_id = nextId;
+        ({ error: partError } = await insertPartWithId(nextId));
       }
       if (partError) throw partError;
 
