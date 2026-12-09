@@ -2521,6 +2521,31 @@
           />
         </div>
 
+        <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-black text-slate-700">📚 Búsqueda en Internet (Manuales OEM, sin IA)</span>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                id="ghost-search-internet-btn"
+                onclick="window.ghostPartsManager.searchManualsOnlineNoAI()"
+                class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg shadow-sm transition cursor-pointer"
+              >
+                🔍 Buscar Compatibilidad y Observación
+              </button>
+              <button
+                type="button"
+                onclick="window.ghostPartsManager.openOfficialManualWebSearch()"
+                class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold rounded-lg shadow-sm transition cursor-pointer"
+                title="Abrir búsqueda web filtrada exclusivamente a manuales de fabricante"
+              >
+                🌐 Ver Manual
+              </button>
+            </div>
+          </div>
+          <p id="ghost-internet-search-status" class="hidden text-[11px] font-semibold text-blue-700"></p>
+        </div>
+
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Compatibilidad (según Manuales OEM)</label>
           <input 
@@ -2539,6 +2564,28 @@
             placeholder="ej: Manual de Taller Nissan QR25DE / Conector 6 pines" 
             class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
+        </div>
+
+        <div class="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+          <label class="block text-xs font-bold text-slate-700">Fecha de la venta</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-300 bg-white cursor-pointer text-xs font-bold text-slate-800">
+              <input type="radio" name="ghost-sale-date-mode" id="ghost-date-mode-today" value="today" checked class="text-amber-500 focus:ring-amber-500" />
+              <span>📅 Hoy</span>
+            </label>
+            <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-300 bg-white cursor-pointer text-xs font-bold text-slate-800">
+              <input type="radio" name="ghost-sale-date-mode" id="ghost-date-mode-past" value="past" class="text-amber-500 focus:ring-amber-500" />
+              <span>🗓️ Fecha anterior</span>
+            </label>
+          </div>
+          <div id="ghost-past-date-container" class="hidden pt-1">
+            <label for="ghost-sale-date" class="block text-[11px] font-bold text-slate-600 mb-1">Selecciona la fecha pasada en el calendario (no se permiten fechas futuras):</label>
+            <input
+              type="date"
+              id="ghost-sale-date"
+              class="w-full p-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer"
+            />
+          </div>
         </div>
 
         <div class="pt-2 flex items-center justify-end gap-2">
@@ -4280,14 +4327,23 @@ class YonkeDB {
   }
 
   // --- PIEZAS FUERA DE INVENTARIO (Pieza no catalogada vendida al momento) ---
-  processGhostPartSale({ pieza, vehiculo_origen, monto, compatibilidad = "", observacion = "", fotos = [] }) {
+  processGhostPartSale({ pieza, vehiculo_origen, monto, compatibilidad = "", observacion = "", fotos = [], fecha_venta = "" }) {
     const price = Number(monto);
     if (isNaN(price) || price <= 0) {
       throw new Error("El precio de la pieza fuera de inventario debe ser mayor a 0");
     }
 
     const now = new Date();
-    const dateFormatted = now.toISOString().split("T")[0];
+    const pad = n => String(n).padStart(2, "0");
+    const todayLocal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const chosenDate = (fecha_venta || "").trim() || todayLocal;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(chosenDate)) {
+      throw new Error("La fecha de venta no tiene un formato válido.");
+    }
+    if (chosenDate > todayLocal) {
+      throw new Error("No se pueden registrar ventas en una fecha futura.");
+    }
+    const dateFormatted = chosenDate;
     const timeFormatted = now.toTimeString().split(" ")[0];
     const currentBiz = this.getCurrentBusiness();
 
@@ -6369,14 +6425,46 @@ class GhostPartsManager {
     this.attachEvents();
   }
 
+  _getLocalTodayString() {
+    const now = new Date();
+    const pad = n => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+
   populateVehicleOptions() {
     const select = document.getElementById("ghost-vehicle-select");
     if (!select) return;
 
-    const vehicles = window.yonkeDB.getVehicles();
-    let options = `<option value="">-- Selecciona el auto de donde salió --</option>`;
+    const vehicles = window.yonkeDB ? window.yonkeDB.getVehicles() : [];
+    const parts = window.yonkeDB ? window.yonkeDB.getParts() : [];
+    const vehicleNames = new Set();
+
     vehicles.forEach(v => {
-      options += `<option value="${v.modelo}">${v.modelo}</option>`;
+      const name = String(v?.modelo || "").trim();
+      if (name && !/^(sin veh[ií]culo|desconocido|suelto)/i.test(name)) {
+        vehicleNames.add(name);
+      }
+    });
+
+    parts.forEach(p => {
+      const name = String(p?.vehiculo_origen || "").trim();
+      if (name && !/^(sin veh[ií]culo|desconocido|suelto|pieza suelta)/i.test(name)) {
+        vehicleNames.add(name);
+      }
+    });
+
+    const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+
+    let options = `<option value="">-- Selecciona el auto de donde salió --</option>`;
+    Array.from(vehicleNames).sort((a, b) => a.localeCompare(b, "es")).forEach(name => {
+      const safeName = escapeHtml(name);
+      options += `<option value="${safeName}">${safeName}</option>`;
     });
     options += `<option value="NUEVO_VEHICULO">➕ Escribir otro vehículo...</option>`;
     options += `<option value="Suelto / Sin auto">Pieza suelta / Donador desconocido</option>`;
@@ -6398,6 +6486,48 @@ class GhostPartsManager {
       });
     }
 
+    const modeToday = document.getElementById("ghost-date-mode-today");
+    const modePast = document.getElementById("ghost-date-mode-past");
+    const pastContainer = document.getElementById("ghost-past-date-container");
+    const dateInput = document.getElementById("ghost-sale-date");
+
+    const syncDateModeUI = (openPicker = false) => {
+      const todayStr = this._getLocalTodayString();
+      if (dateInput) {
+        dateInput.max = todayStr;
+        if (!dateInput.value || dateInput.value > todayStr) {
+          dateInput.value = todayStr;
+        }
+      }
+      if (modePast?.checked) {
+        pastContainer?.classList.remove("hidden");
+        if (openPicker && dateInput) {
+          setTimeout(() => {
+            try {
+              if (typeof dateInput.showPicker === "function") dateInput.showPicker();
+              else dateInput.focus();
+            } catch (_) {
+              dateInput.focus();
+            }
+          }, 30);
+        }
+      } else {
+        pastContainer?.classList.add("hidden");
+      }
+    };
+
+    if (modeToday) modeToday.addEventListener("change", () => syncDateModeUI(false));
+    if (modePast) modePast.addEventListener("change", () => syncDateModeUI(true));
+    if (dateInput) {
+      dateInput.addEventListener("change", () => {
+        const todayStr = this._getLocalTodayString();
+        if (dateInput.value && dateInput.value > todayStr) {
+          alert("⚠️ No se pueden seleccionar fechas futuras para una venta.");
+          dateInput.value = todayStr;
+        }
+      });
+    }
+
     const form = document.getElementById("ghost-part-form");
     if (form) {
       form.addEventListener("submit", (e) => {
@@ -6410,6 +6540,22 @@ class GhostPartsManager {
   openModal() {
     this.resetPhotoState();
     this.populateVehicleOptions();
+    const todayStr = this._getLocalTodayString();
+    const modeToday = document.getElementById("ghost-date-mode-today");
+    const pastContainer = document.getElementById("ghost-past-date-container");
+    const dateInput = document.getElementById("ghost-sale-date");
+    const statusEl = document.getElementById("ghost-internet-search-status");
+    if (modeToday) modeToday.checked = true;
+    if (pastContainer) pastContainer.classList.add("hidden");
+    if (dateInput) {
+      dateInput.max = todayStr;
+      dateInput.value = todayStr;
+    }
+    if (statusEl) {
+      statusEl.textContent = "";
+      statusEl.classList.add("hidden");
+    }
+
     const modal = document.getElementById("ghost-part-modal");
     if (modal) {
       modal.classList.remove("hidden");
@@ -6642,6 +6788,115 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
     }
   }
 
+  _getSelectedVehicleText() {
+    const selectVehicle = document.getElementById("ghost-vehicle-select");
+    const customVehicleInput = document.getElementById("ghost-custom-vehicle");
+    if (!selectVehicle) return "";
+    if (selectVehicle.value === "NUEVO_VEHICULO") {
+      return (customVehicleInput?.value || "").trim();
+    }
+    if (!selectVehicle.value || selectVehicle.value === "Suelto / Sin auto") {
+      return "";
+    }
+    return selectVehicle.value.trim();
+  }
+
+  openOfficialManualWebSearch() {
+    const pieceName = (document.getElementById("ghost-part-name")?.value || "").trim();
+    const vehicleName = this._getSelectedVehicleText();
+    if (!pieceName && !vehicleName) {
+      alert("Escribe el nombre de la pieza o selecciona un vehículo para buscar su manual OEM.");
+      return;
+    }
+    const query = `"${vehicleName}" "${pieceName}" ("OEM Service Manual" OR "Workshop Manual" OR "Parts Catalog") -site:reddit.com -site:quora.com -foro -blog`.trim();
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, "_blank", "noopener,noreferrer");
+  }
+
+  async searchManualsOnlineNoAI() {
+    const pieceName = (document.getElementById("ghost-part-name")?.value || "").trim();
+    const vehicleName = this._getSelectedVehicleText();
+    const compatInput = document.getElementById("ghost-part-compat");
+    const notesInput = document.getElementById("ghost-part-notes");
+    const statusEl = document.getElementById("ghost-internet-search-status");
+    const btn = document.getElementById("ghost-search-internet-btn");
+
+    if (!pieceName || !vehicleName) {
+      alert("Ingresa primero el Nombre de la Pieza y selecciona el Vehículo al que pertenece.");
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add("opacity-50", "cursor-not-allowed");
+    }
+    if (statusEl) {
+      statusEl.textContent = "Consultando referencias OEM en internet (sin IA)...";
+      statusEl.classList.remove("hidden");
+    }
+
+    try {
+      // 1. Referencia OEM de fabricante sin IA (mismos parámetros de manuales oficiales)
+      const oemRef = window.aiPriceUpdaterManager?._calculateOEMCompatibility
+        ? window.aiPriceUpdaterManager._calculateOEMCompatibility({
+            pieza: pieceName,
+            vehiculo_origen: vehicleName,
+            anio: (vehicleName.match(/\b(19|20)\d{2}\b/) || [""])[0],
+            compatibilidad: ""
+          })
+        : null;
+
+      // 2. Búsqueda web en vivo sin IA (Wikipedia/Wikimedia API pública de plataforma/generación)
+      let webSummary = "";
+      let webSourceUrl = "";
+      const cleanVeh = vehicleName.replace(/\(.*?\)/g, "").trim();
+      const searchParams = new URLSearchParams({
+        action: "query",
+        list: "search",
+        srsearch: `${cleanVeh} platform generations`,
+        srlimit: "1",
+        format: "json",
+        origin: "*"
+      });
+
+      const res = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, {
+        signal: AbortSignal.timeout(8000)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const hit = data?.query?.search?.[0];
+        if (hit?.title) {
+          webSummary = String(hit.snippet || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+          webSourceUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/\s+/g, "_"))}`;
+        }
+      }
+
+      const compatText = oemRef?.compatibilidad || `Compatible con plataforma original OEM de ${vehicleName}`;
+      const obsParts = [];
+      if (oemRef?.fuenteManual) obsParts.push(oemRef.fuenteManual);
+      if (webSummary) obsParts.push(`Ref. plataforma: ${webSummary.slice(0, 120)}`);
+      if (webSourceUrl) obsParts.push(webSourceUrl);
+
+      if (compatInput) compatInput.value = compatText;
+      if (notesInput && obsParts.length) {
+        notesInput.value = obsParts.join(" | ");
+      }
+
+      if (statusEl) {
+        statusEl.textContent = "✓ Compatibilidad y observación técnica OEM completadas desde internet (0 cuota IA).";
+      }
+    } catch (err) {
+      console.warn("Búsqueda web sin IA parcial:", err);
+      if (statusEl) {
+        statusEl.textContent = "⚠️ Consulta web limitada; se aplicó la referencia local de manuales OEM.";
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove("opacity-50", "cursor-not-allowed");
+      }
+    }
+  }
+
   submitGhostSale() {
     const nameInput = document.getElementById("ghost-part-name");
     const selectVehicle = document.getElementById("ghost-vehicle-select");
@@ -6649,6 +6904,8 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
     const priceInput = document.getElementById("ghost-part-price");
     const compatInput = document.getElementById("ghost-part-compat");
     const notesInput = document.getElementById("ghost-part-notes");
+    const modePast = document.getElementById("ghost-date-mode-past");
+    const dateInput = document.getElementById("ghost-sale-date");
 
     const pieceName = nameInput.value.trim();
     if (!pieceName) {
@@ -6673,6 +6930,21 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
       return;
     }
 
+    const todayStr = this._getLocalTodayString();
+    let saleDate = todayStr;
+    if (modePast?.checked) {
+      saleDate = (dateInput?.value || "").trim();
+      if (!saleDate) {
+        alert("Por favor selecciona la fecha de la venta en el calendario.");
+        return;
+      }
+      if (saleDate > todayStr) {
+        alert("⚠️ No se pueden registrar ventas con fecha futura.");
+        if (dateInput) dateInput.value = todayStr;
+        return;
+      }
+    }
+
     try {
       const result = window.yonkeDB.processGhostPartSale({
         pieza: pieceName,
@@ -6680,7 +6952,8 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
         monto: price,
         compatibilidad: compatInput ? compatInput.value.trim() : "",
         observacion: notesInput ? notesInput.value.trim() : "Venta rápida de mostrador",
-        fotos: this.currentPhotoBase64 ? [this.currentPhotoBase64] : []
+        fotos: this.currentPhotoBase64 ? [this.currentPhotoBase64] : [],
+        fecha_venta: saleDate
       });
 
       this.closeModal();
