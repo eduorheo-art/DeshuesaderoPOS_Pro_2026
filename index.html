@@ -4327,7 +4327,7 @@ class YonkeDB {
   }
 
   // --- PIEZAS FUERA DE INVENTARIO (Pieza no catalogada vendida al momento) ---
-  processGhostPartSale({ pieza, vehiculo_origen, monto, compatibilidad = "", observacion = "", fotos = [], fecha_venta = "" }) {
+  async processGhostPartSale({ pieza, vehiculo_origen, monto, compatibilidad = "", observacion = "", fotos = [], fecha_venta = "" }) {
     const price = Number(monto);
     if (isNaN(price) || price <= 0) {
       throw new Error("El precio de la pieza fuera de inventario debe ser mayor a 0");
@@ -4367,8 +4367,6 @@ class YonkeDB {
       ubicacion_patio: "Venta directa"
     };
 
-    this.parts.unshift(newPart);
-
     // 2. Reparto 80/20
     const cajaA = Number((price * 0.80).toFixed(2));
     const cajaB = Number((price * 0.20).toFixed(2));
@@ -4392,13 +4390,74 @@ class YonkeDB {
       vendedor_negocio: currentBiz
     };
 
+    const nowIso = new Date().toISOString();
+    if (window.yonkeSupabaseClient && navigator.onLine) {
+      const cleanPart = {
+        id: String(newPart.id),
+        vehiculo_origen: newPart.vehiculo_origen || "",
+        anio: String(newPart.anio || ""),
+        pieza: newPart.pieza || "",
+        fecha_venta: newPart.fecha_venta || null,
+        observacion: newPart.observacion || "",
+        estado: newPart.estado || "VENDIDO",
+        precio_base: Number(newPart.precio_base) || 0,
+        precio_minimo: Number(newPart.precio_minimo) || 0,
+        cantidad: 0,
+        venta_final: Number(newPart.venta_final) || 0,
+        compatibilidad: newPart.compatibilidad || "",
+        fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
+        ubicacion_patio: newPart.ubicacion_patio || "Venta directa",
+        updated_at: nowIso
+      };
+      if (newPart.owner_id) cleanPart.owner_id = newPart.owner_id;
+
+      let { error: partError } = await window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]);
+      if (partError && /column|does not exist|schema cache/i.test(partError.message || "")) {
+        const legacyPart = {
+          id: String(newPart.id),
+          "MODELO": newPart.vehiculo_origen || "",
+          "AÑO": String(newPart.anio || ""),
+          "PIEZA": newPart.pieza || "",
+          "FECHA DE VENTA": newPart.fecha_venta || null,
+          "OBSERVACION": newPart.observacion || "",
+          "ESTADO": newPart.estado || "VENDIDO",
+          "PRECIO (BASE)": Number(newPart.precio_base) || 0,
+          "PRECIO (MINIMO)": Number(newPart.precio_minimo) || 0,
+          "CANTIDAD": 0,
+          "VENTA FINAL": Number(newPart.venta_final) || 0,
+          "COMPATIBILIDAD (OTROS)": newPart.compatibilidad || "",
+          fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
+          updated_at: nowIso
+        };
+        if (newPart.owner_id) legacyPart.owner_id = newPart.owner_id;
+        ({ error: partError } = await window.yonkeSupabaseClient.from("yonke_parts").insert([legacyPart]));
+      }
+      if (partError) throw partError;
+
+      const salePayload = {
+        id: saleRecord.id,
+        pieza_id: saleRecord.pieza_id,
+        pieza_nombre: saleRecord.pieza_nombre,
+        vehiculo_origen: saleRecord.vehiculo_origen,
+        precio_base: saleRecord.precio_base,
+        precio_minimo: saleRecord.precio_minimo,
+        monto_cobrado: saleRecord.monto_cobrado,
+        caja_a: saleRecord.caja_a,
+        caja_b: saleRecord.caja_b,
+        fecha: saleRecord.fecha,
+        hora: saleRecord.hora,
+        tipo: saleRecord.tipo,
+        notas: saleRecord.notas,
+        owner_id: saleRecord.owner_id,
+        updated_at: nowIso
+      };
+      const { error: saleError } = await window.yonkeSupabaseClient.from("yonke_sales").insert([salePayload]);
+      if (saleError) throw saleError;
+    }
+
+    this.parts.unshift(newPart);
     this.sales.unshift(saleRecord);
     this.persist();
-
-    if (window.yonkeSupabaseClient && navigator.onLine) {
-      window.yonkeSupabaseClient.from("yonke_parts").insert([newPart]).then().catch(e => console.warn("Sync insert ghost part:", e));
-      window.yonkeSupabaseClient.from("yonke_sales").insert([saleRecord]).then().catch(e => console.warn("Sync insert ghost sale:", e));
-    }
 
     return {
       part: newPart,
@@ -6897,7 +6956,7 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
     }
   }
 
-  submitGhostSale() {
+  async submitGhostSale() {
     const nameInput = document.getElementById("ghost-part-name");
     const selectVehicle = document.getElementById("ghost-vehicle-select");
     const customVehicleInput = document.getElementById("ghost-custom-vehicle");
@@ -6945,8 +7004,15 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
       }
     }
 
+    const submitBtn = document.querySelector("#ghost-part-form button[type='submit']");
+    const originalBtnText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Guardando en inventario...";
+    }
+
     try {
-      const result = window.yonkeDB.processGhostPartSale({
+      const result = await window.yonkeDB.processGhostPartSale({
         pieza: pieceName,
         vehiculo_origen: vehicleName,
         monto: price,
@@ -6961,13 +7027,20 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
       // Refrescar vistas
       if (window.salesManager) window.salesManager.renderPartsGrid();
       if (window.salesManager) window.salesManager.refreshSalesHistory();
+      if (window.appManager?.initializeInventoryFilters) window.appManager.initializeInventoryFilters();
+      if (window.appManager?.renderInventoryTable) window.appManager.renderInventoryTable();
       if (window.financesManager) window.financesManager.updateUI();
       if (window.dashboardManager) window.dashboardManager.updateUI();
 
       // Notificación exitosa
       window.salesManager.showSaleSuccessModal(result.sale, result.part);
     } catch (err) {
-      alert("Error al registrar pieza fuera de inventario: " + err.message);
+      alert("Error al registrar pieza fuera de inventario en la nube: " + (err.message || err));
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText;
+      }
     }
   }
 }
