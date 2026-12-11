@@ -1,12 +1,12 @@
 // service-worker.js - Caché, PWA offline y Background Sync de cola
-const CACHE_NAME = "yonke-pos-cache-v6";
+const CACHE_NAME = "yonke-pos-cache-v7";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./icon.png",
+  "./icon-192.jpg",
+  "./icon-512.jpg",
+  "./apple-touch-icon.png",
   "./js/cloud_config.js",
   "./js/local_store.js",
   "./js/sync_engine.js",
