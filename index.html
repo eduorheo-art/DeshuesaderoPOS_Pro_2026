@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https://lkivtjzcemvinymxrrvv.supabase.co wss://lkivtjzcemvinymxrrvv.supabase.co https://commons.wikimedia.org https://cdn.jsdelivr.net https://en.wikipedia.org https://generativelanguage.googleapis.com blob:; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https://lkivtjzcemvinymxrrvv.supabase.co wss://lkivtjzcemvinymxrrvv.supabase.co https://commons.wikimedia.org https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; form-action 'self'; upgrade-insecure-requests">
   <title>YonkePOS Pro - Sistema TPV y Deshuesadero de Autopartes</title>
   <!-- Tailwind CSS Local + Fallbacks Robustos para Local/GitHub Pages -->
   <script src="vendor/tailwindcss.browser.v3.4.17.js"></script>
@@ -1693,6 +1693,35 @@
           </div>
         </div>
 
+        <div class="mt-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div class="md:col-span-4">
+            <label for="valuator-vin-input" class="block text-xs font-bold text-slate-700 mb-1">VIN (decodificación NHTSA vPIC)</label>
+            <input
+              type="text"
+              id="valuator-vin-input"
+              maxlength="17"
+              autocomplete="off"
+              placeholder="17 caracteres"
+              class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold uppercase text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <div class="md:col-span-3">
+            <button type="button" id="valuator-decode-vin-btn" class="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
+              Decodificar VIN sin IA
+            </button>
+          </div>
+          <p id="valuator-vin-decode-status" class="md:col-span-5 text-xs text-slate-600"></p>
+          <div class="md:col-span-12">
+            <label for="valuator-nhtsa-details-input" class="block text-xs font-bold text-slate-700 mb-1">Transmisión / tracción / carrocería (datos NHTSA editables)</label>
+            <input
+              type="text"
+              id="valuator-nhtsa-details-input"
+              placeholder="Se completará al decodificar un VIN; puedes editarlo"
+              class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+
         <!-- Caja de Texto para Fallas Mecánicas / Observaciones -->
         <div class="mt-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div class="md:col-span-9">
@@ -2007,12 +2036,12 @@
           </button>
           <button 
             id="ai-batch-pricing-btn"
-            onclick="window.aiPriceUpdaterManager.openModal()"
-            class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Actualización de Compatibilidad y Precio mediante IA (Manuales OEM y Mercado Digital)"
+            onclick="window.aiPriceUpdaterManager.openUpdateOptions()"
+            class="non-ai-action px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+            title="Elegir actualización de compatibilidad OEM o precio de mercado"
           >
-            <span>🤖</span>
-            <span>Actualización de Compatibilidad y Precio</span>
+            <span>📊</span>
+            <span>Actualización</span>
           </button>
           <button 
             id="ai-variants-updater-btn"
@@ -2141,20 +2170,45 @@
     </button>
   </div>
 
-  <!-- MODAL: ACTUALIZACIÓN DE PRECIOS MEDIANTE IA (OEM) -->
+  <!-- MODAL: ACTUALIZACIÓN DE COMPATIBILIDAD Y PRECIO DE MERCADO -->
+  <div id="inventory-update-options-modal" class="hidden fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <section class="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+      <header class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-black">¿Qué deseas actualizar?</h2>
+          <p class="text-xs text-slate-300">Elige una operación; la búsqueda y la aprobación se hacen por separado.</p>
+        </div>
+        <button type="button" onclick="window.aiPriceUpdaterManager.closeUpdateOptions()" class="non-ai-action text-slate-300 hover:text-white text-xl font-bold">✕</button>
+      </header>
+      <div class="grid gap-3 p-5 sm:grid-cols-2">
+        <button type="button" onclick="window.aiPriceUpdaterManager.startUpdateMode('compatibility')" class="non-ai-action rounded-xl border-2 border-emerald-200 bg-emerald-50 p-5 text-left hover:border-emerald-500 hover:bg-emerald-100 transition">
+          <span class="text-2xl">🔗</span>
+          <strong class="mt-2 block text-base text-slate-900">Compatibilidad OEM</strong>
+          <span class="mt-1 block text-xs text-slate-600">Busca pieza, marca, modelo y año en catálogos permitidos, sin IA.</span>
+        </button>
+        <button type="button" onclick="window.aiPriceUpdaterManager.startUpdateMode('price')" class="non-ai-action rounded-xl border-2 border-indigo-200 bg-indigo-50 p-5 text-left hover:border-indigo-500 hover:bg-indigo-100 transition">
+          <span class="text-2xl">💲</span>
+          <strong class="mt-2 block text-base text-slate-900">Precio de mercado</strong>
+          <span class="mt-1 block text-xs text-slate-600">Consulta publicaciones usadas; demanda, frecuencia y regla 3:1 se calculan localmente.</span>
+        </button>
+      </div>
+      <footer class="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Seleccionar una operación no modifica el inventario.</footer>
+    </section>
+  </div>
+
   <div id="ai-price-update-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="bg-white rounded-2xl max-w-5xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
       
       <!-- Encabezado -->
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div class="flex items-center gap-2.5">
-          <span class="text-xl">🤖</span>
+          <span class="text-xl">📊</span>
           <div>
             <h3 class="text-base font-black">Actualización de Compatibilidad y Precio</h3>
-            <p class="text-xs text-indigo-300">Manuales de taller oficiales de fabricante y mercado digital de refacciones originales (OEM)</p>
+            <p id="inventory-update-modal-subtitle" class="text-xs text-indigo-300">Elige una operación para comenzar</p>
           </div>
         </div>
-        <button onclick="window.aiPriceUpdaterManager.closeModal()" class="text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+        <button onclick="window.aiPriceUpdaterManager.closeModal()" class="non-ai-action text-slate-400 hover:text-white text-xl font-bold cursor-pointer">✕</button>
       </div>
 
       <!-- Estado de Carga -->
@@ -2162,9 +2216,9 @@
         <div class="w-12 h-12 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-xl mx-auto animate-spin">
           ⚙️
         </div>
-        <h4 class="text-base font-bold text-slate-800">Analizando Compatibilidad OEM y Precios de Mercado con IA...</h4>
+        <h4 class="text-base font-bold text-slate-800">Preparando datos locales del inventario...</h4>
         <p class="text-xs text-slate-500 max-w-lg mx-auto">
-          Consultando manuales oficiales de taller de ensambladoras automotrices (Nissan, Ford, GM, VW, Toyota, etc.) y cotizaciones de piezas originales (OEM) en plataformas digitales.
+          Demanda, frecuencia estimada y regla 3:1 se calculan localmente, sin IA.
         </p>
       </div>
 
@@ -2177,14 +2231,14 @@
           <div class="space-y-1">
             <span class="font-black text-amber-900 text-sm block">Revisión Previa Obligatoria de Modificaciones (Compatibilidad y Precios)</span>
             <p class="text-[11px] leading-relaxed text-amber-900/90">
-              A continuación se muestra el análisis comparando tus datos actuales contra los <strong>manuales técnicos oficiales de fábrica</strong> y referencias de mercado para refacciones <strong>originales (OEM)</strong>. Ningún cambio se guardará en tu base de datos hasta que elijas una de las opciones de aprobación abajo.
+              Ningún cambio se guardará hasta que completes la consulta y apruebes las piezas seleccionadas.
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-bold">
               <span id="ai-price-item-count" class="text-indigo-800 bg-indigo-100/80 px-2 py-0.5 rounded">0 piezas</span>
               <button 
                 type="button" 
                 onclick="window.aiPriceUpdaterManager.toggleAll(true)"
-                class="text-indigo-600 hover:underline font-bold cursor-pointer"
+                class="non-ai-action text-indigo-600 hover:underline font-bold cursor-pointer"
               >
                 Marcar todas
               </button>
@@ -2192,7 +2246,7 @@
               <button 
                 type="button" 
                 onclick="window.aiPriceUpdaterManager.toggleAll(false)"
-                class="text-indigo-600 hover:underline font-bold cursor-pointer"
+                class="non-ai-action text-indigo-600 hover:underline font-bold cursor-pointer"
               >
                 Desmarcar todas
               </button>
@@ -2200,28 +2254,29 @@
               <button 
                 type="button"
                 id="ai-price-recheck-web-btn"
-                onclick="window.aiPriceUpdaterManager.runAnalysis({ forceRemote: true })"
-                class="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
-                title="Forzar nueva búsqueda en internet con IA para compatibilidad y precios (ignora caché previa)"
+                onclick="window.aiPriceUpdaterManager.runSelectedUpdate()"
+                class="non-ai-action px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
+                title="Consultar nuevamente precios publicados en Mercado Libre México (ignora la caché)"
               >
                 <span>🔄</span>
-                <span>Reconsultar Precios Web</span>
+                <span id="ai-price-recheck-web-label">Consultar seleccionadas</span>
               </button>
               <button 
                 type="button"
                 id="ai-price-fetch-variants-btn"
                 onclick="window.aiPriceUpdaterManager.fetchVariantsForSelected()"
-                class="px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
+                class="hidden px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
+                style="display:none"
                 title="Etapa 2: Consultar con IA únicamente las variantes técnicas para las piezas marcadas (guarda exclusivamente en Observación/Falla)"
               >
                 <span>🔍</span>
                 <span>Consultar Variantes con IA</span>
               </button>
-              <label class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-900 bg-white/90 px-2 py-0.5 rounded border border-slate-300 cursor-pointer select-none" title="Desactivado por defecto para ahorrar cuota de búsqueda web por minuto">
+              <label class="hidden" style="display:none" title="Consulta de variantes con IA desactivada durante el punto 1">
                 <input type="checkbox" id="ai-price-variants-web-chk" class="w-3.5 h-3.5 text-purple-600 rounded border-slate-400 cursor-pointer" />
                 <span>Búsqueda web</span>
               </label>
-              <label class="inline-flex items-center gap-1 text-[11px] font-bold text-slate-900 bg-white/90 px-2 py-0.5 rounded border border-slate-300 cursor-pointer select-none" title="Ignora variantes guardadas previamente en caché y vuelve a consultar a la IA">
+              <label class="hidden" style="display:none" title="Consulta de variantes con IA desactivada durante el punto 1">
                 <input type="checkbox" id="ai-price-force-variants-chk" class="w-3.5 h-3.5 text-purple-600 rounded border-slate-400 cursor-pointer" />
                 <span>Forzar nueva consulta</span>
               </label>
@@ -2246,11 +2301,11 @@
                     />
                   </th>
                   <th class="py-2.5 px-3">Pieza & Vehículo</th>
-                  <th class="py-2.5 px-3">Compatibilidad Oficial (Manuales de Fabricante)</th>
-                  <th class="py-2.5 px-3">Precio Base (Actual ➔ Sugerido)</th>
-                  <th class="py-2.5 px-3">Precio Mínimo (Actual ➔ Sugerido)</th>
-                  <th class="py-2.5 px-3">Variante Técnica (Observación)</th>
-                  <th class="py-2.5 px-3">Referencia Mercado Digital OEM</th>
+                  <th data-update-mode-column="compatibility" class="py-2.5 px-3">Compatibilidad OEM (sin IA)</th>
+                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Base (Actual ➔ Mediana de mercado)</th>
+                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Mínimo (Actual ➔ Sugerido)</th>
+                  <th data-update-mode-column="compatibility" class="py-2.5 px-3">Observación / Variante Técnica</th>
+                  <th data-update-mode-column="price" class="py-2.5 px-3">Mercado Libre México (usados)</th>
                 </tr>
               </thead>
               <tbody id="ai-price-proposals-tbody" class="divide-y divide-slate-100 bg-white">
@@ -2269,12 +2324,12 @@
         </div>
         
         <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-          <!-- 1. Aceptar todos los cambios -->
+          <!-- Guardar todos los resultados de esta operación -->
           <button 
             type="button" 
             onclick="window.aiPriceUpdaterManager.acceptAll()"
-            class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
-            title="Aplica la actualización de precios a todo el inventario analizado"
+            class="non-ai-action hidden px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md transition items-center justify-center gap-1.5 cursor-pointer"
+            title="Aplica todos los resultados obtenidos para la operación elegida"
           >
             <span>✅</span>
             <span>Aceptar Todos</span>
@@ -2284,18 +2339,18 @@
           <button 
             type="button" 
             onclick="window.aiPriceUpdaterManager.acceptSelected()"
-            class="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+            class="non-ai-action px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
             title="Aplica únicamente las piezas que tienen casilla marcada"
           >
             <span>☑️</span>
-            <span>Aceptar Marcados</span>
+            <span>Guardar marcados</span>
           </button>
 
           <!-- 3. Declinar cambios específicos marcados (mantener el resto) -->
           <button 
             type="button" 
             onclick="window.aiPriceUpdaterManager.declineSelected()"
-            class="px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+            class="non-ai-action hidden px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition items-center justify-center gap-1.5 cursor-pointer"
             title="Descarta las piezas marcadas y aplica el cambio a las no marcadas"
           >
             <span>🚫</span>
@@ -2306,11 +2361,11 @@
           <button 
             type="button" 
             onclick="window.aiPriceUpdaterManager.declineAll()"
-            class="px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+            class="non-ai-action px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
             title="Cancela sin realizar ninguna modificación"
           >
             <span>❌</span>
-            <span>Declinar Todos</span>
+            <span>Cancelar</span>
           </button>
         </div>
       </div>
@@ -2532,14 +2587,6 @@
                 class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold rounded-lg shadow-sm transition cursor-pointer"
               >
                 🔍 Buscar Compatibilidad y Observación
-              </button>
-              <button
-                type="button"
-                onclick="window.ghostPartsManager.openOfficialManualWebSearch()"
-                class="px-2.5 py-1 bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold rounded-lg shadow-sm transition cursor-pointer"
-                title="Abrir búsqueda web filtrada exclusivamente a manuales de fabricante"
-              >
-                🌐 Ver Manual
               </button>
             </div>
           </div>
@@ -3220,14 +3267,14 @@ window.setAIButtonsDisabled = function(disabled) {
   const selectors = [
     "#ai-batch-pricing-btn",
     "#ai-variants-updater-btn",
-    "#ai-price-recheck-web-btn",
     "#ai-price-fetch-variants-btn",
     "#valuator-ai-inspection-btn",
     "button[onclick*='aiRegisterManager']",
     "button[onclick*='aiPriceUpdaterManager']",
     "button[onclick*='runAIVisualInspection']"
   ];
-  const aiButtons = document.querySelectorAll(selectors.join(", "));
+  const aiButtons = Array.from(document.querySelectorAll(selectors.join(", ")))
+    .filter(btn => !btn.classList.contains("non-ai-action"));
   aiButtons.forEach(btn => {
     btn.disabled = disabled;
     if (disabled) {
@@ -3271,7 +3318,8 @@ window.startAICooldownTimer = function(seconds) {
       banner.classList.remove("hidden");
     }
     const modalCount = document.getElementById("ai-price-item-count");
-    if (modalCount) {
+    const inventoryUpdateMode = window.aiPriceUpdaterManager?.updateMode;
+    if (modalCount && inventoryUpdateMode !== "compatibility" && inventoryUpdateMode !== "price") {
       modalCount.textContent = fullText;
     }
   };
@@ -3411,6 +3459,33 @@ window.callGeminiProxy = async (model, request) => {
 
   throw lastError || new Error("Servicio de IA de Gemini en el servidor no disponible temporalmente.");
 };
+
+window.callOemCatalogSearch = async payload => {
+  const client = window.yonkeSupabaseClient;
+  if (!client) throw new Error("Cliente de autenticación de Supabase no inicializado.");
+  const { data, error } = await client.auth.getSession();
+  if (error || !data?.session?.access_token) {
+    throw new Error("Inicia sesión para consultar catálogos OEM.");
+  }
+
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/oem-catalog-search`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${data.session.access_token}`
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `La consulta OEM respondió ${response.status}.`);
+  }
+  return response.json();
+};
+window.searchOemCatalogs = query => window.callOemCatalogSearch(query);
+window.decodeVehicleVin = vin => window.callOemCatalogSearch({ action: "decode_vin", vin });
 
 async function requireYonkeAuth(client) {
   const callbackParams = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -6906,17 +6981,6 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
     return selectVehicle.value.trim();
   }
 
-  openOfficialManualWebSearch() {
-    const pieceName = (document.getElementById("ghost-part-name")?.value || "").trim();
-    const vehicleName = this._getSelectedVehicleText();
-    if (!pieceName && !vehicleName) {
-      alert("Escribe el nombre de la pieza o selecciona un vehículo para buscar su manual OEM.");
-      return;
-    }
-    const query = `"${vehicleName}" "${pieceName}" ("OEM Service Manual" OR "Workshop Manual" OR "Parts Catalog") -site:reddit.com -site:quora.com -foro -blog`.trim();
-    window.open(`https://www.google.com/search?q=${encodeURIComponent(query)}`, "_blank", "noopener,noreferrer");
-  }
-
   async searchManualsOnlineNoAI() {
     const pieceName = (document.getElementById("ghost-part-name")?.value || "").trim();
     const vehicleName = this._getSelectedVehicleText();
@@ -6935,64 +6999,91 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
       btn.classList.add("opacity-50", "cursor-not-allowed");
     }
     if (statusEl) {
-      statusEl.textContent = "Consultando referencias OEM en internet (sin IA)...";
+      statusEl.textContent = "Consultando catálogos de piezas OEM y NHTSA vPIC sin IA...";
       statusEl.classList.remove("hidden");
     }
 
     try {
-      // 1. Referencia OEM de fabricante sin IA (mismos parámetros de manuales oficiales)
-      const oemRef = window.aiPriceUpdaterManager?._calculateOEMCompatibility
-        ? window.aiPriceUpdaterManager._calculateOEMCompatibility({
-            pieza: pieceName,
-            vehiculo_origen: vehicleName,
-            anio: (vehicleName.match(/\b(19|20)\d{2}\b/) || [""])[0],
-            compatibilidad: ""
-          })
-        : null;
-
-      // 2. Búsqueda web en vivo sin IA (Wikipedia/Wikimedia API pública de plataforma/generación)
-      let webSummary = "";
-      let webSourceUrl = "";
+      const yearMatch = vehicleName.match(/\b(19|20)\d{2}\b/);
+      const year = yearMatch ? yearMatch[0] : "";
       const cleanVeh = vehicleName.replace(/\(.*?\)/g, "").trim();
-      const searchParams = new URLSearchParams({
-        action: "query",
-        list: "search",
-        srsearch: `${cleanVeh} platform generations`,
-        srlimit: "1",
-        format: "json",
-        origin: "*"
+      const make = cleanVeh.split(/\s+/)[0] || "";
+
+      const catalogResult = await window.searchOemCatalogs({
+        make,
+        vehicle: cleanVeh,
+        year,
+        part: pieceName
       });
 
-      const res = await fetch(`https://en.wikipedia.org/w/api.php?${searchParams}`, {
-        signal: AbortSignal.timeout(8000)
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const hit = data?.query?.search?.[0];
-        if (hit?.title) {
-          webSummary = String(hit.snippet || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-          webSourceUrl = `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/\s+/g, "_"))}`;
+      const nhtsaRef = catalogResult.nhtsaRef || "";
+      const candidates = Array.isArray(catalogResult.results) ? catalogResult.results : [];
+      const firstCandidate = candidates[0];
+      const sourceName = String(firstCandidate?.source || catalogResult.searchLinks?.[0]?.source || "catálogo OEM");
+      const candidateTitle = String(firstCandidate?.title || "").trim();
+      const vehicleLabel = `${cleanVeh}${year ? ` ${year}` : ""}`;
+      const compatibilitySuggestion = candidateTitle
+        ? `Validar ${pieceName} para ${vehicleLabel} según ${sourceName}: "${candidateTitle}". Confirmar número de parte y variante.`
+        : `Validar ${pieceName} para ${vehicleLabel} en ${sourceName}; no hay compatibilidad específica confirmada.`;
+
+      if (compatInput) {
+        const previousSuggestion = compatInput.dataset.oemSearchSuggestion || "";
+        if (!compatInput.value.trim() || compatInput.value === previousSuggestion) {
+          compatInput.value = compatibilitySuggestion;
+          compatInput.dataset.oemSearchSuggestion = compatibilitySuggestion;
         }
       }
 
-      const compatText = oemRef?.compatibilidad || `Compatible con plataforma original OEM de ${vehicleName}`;
-      const obsParts = [];
-      if (oemRef?.fuenteManual) obsParts.push(oemRef.fuenteManual);
-      if (webSummary) obsParts.push(`Ref. plataforma: ${webSummary.slice(0, 120)}`);
-      if (webSourceUrl) obsParts.push(webSourceUrl);
+      const catalogRefs = (catalogResult.results || []).map(result =>
+        `${result.source}: ${result.title} — ${result.url}`
+      );
+      if (!catalogRefs.length) {
+        catalogRefs.push(...(catalogResult.searchLinks || []).map(link =>
+          `Búsqueda ${link.source}: ${link.url}`
+        ));
+      }
+      const obsParts = [...catalogRefs];
+      if (nhtsaRef) obsParts.push(nhtsaRef);
 
-      if (compatInput) compatInput.value = compatText;
       if (notesInput && obsParts.length) {
-        notesInput.value = obsParts.join(" | ");
+        const existingNotes = notesInput.value.trim();
+        notesInput.value = [existingNotes, ...obsParts].filter(Boolean).join(" | ");
       }
 
       if (statusEl) {
-        statusEl.textContent = "✓ Compatibilidad y observación técnica OEM completadas desde internet (0 cuota IA).";
+        const links = candidates.length ? candidates : (catalogResult.searchLinks || []);
+        const unavailableSources = (Array.isArray(catalogResult.sources) ? catalogResult.sources : [])
+          .filter(source => !source.available)
+          .map(source => source.source);
+        const allowedDomains = ["charm.li", "partsouq.com", "7zap.com", "catcar.info"];
+        statusEl.replaceChildren();
+        const summary = document.createElement("span");
+        summary.textContent = candidates.length
+          ? `✓ ${candidates.length} candidato(s) OEM. Se cargó una propuesta editable; confirma número de parte y variante antes de guardar. `
+          : `✓ Sin coincidencias específicas${unavailableSources.length ? `; fuentes sin respuesta: ${unavailableSources.join(", ")}` : ""}. Se cargó una propuesta prudente editable; verifica antes de guardar: `;
+        statusEl.append(summary);
+        links.forEach(link => {
+          try {
+            const url = new URL(link.url);
+            if (url.protocol !== "https:" || !allowedDomains.some(domain =>
+              url.hostname === domain || url.hostname.endsWith(`.${domain}`)
+            )) return;
+            const anchor = document.createElement("a");
+            anchor.href = url.href;
+            anchor.target = "_blank";
+            anchor.rel = "noopener noreferrer";
+            anchor.textContent = link.source;
+            anchor.className = "underline mr-2";
+            statusEl.append(anchor);
+          } catch {
+            return;
+          }
+        });
       }
     } catch (err) {
-      console.warn("Búsqueda web sin IA parcial:", err);
+      console.error("Falló la búsqueda OEM directa:", err);
       if (statusEl) {
-        statusEl.textContent = "⚠️ Consulta web limitada; se aplicó la referencia local de manuales OEM.";
+        statusEl.textContent = `⚠️ No se completó la búsqueda OEM: ${err.message || err}`;
       }
     } finally {
       if (btn) {
@@ -7815,6 +7906,8 @@ class VehicleValuatorManager {
     this.vehiculo = "Explorer";
     this.anio = "2006";
     this.motor = "4.0L V6";
+    this.vin = "";
+    this.nhtsaDetails = "";
     this.fallas = "";
     this.currentModelName = "Ford Explorer 2006 4.0L V6";
     this.vehicleColor = "Por verificar";
@@ -7861,6 +7954,11 @@ class VehicleValuatorManager {
       });
     }
 
+    const decodeVinBtn = document.getElementById("valuator-decode-vin-btn");
+    if (decodeVinBtn) {
+      decodeVinBtn.addEventListener("click", () => this.decodeVinWithNhtsa());
+    }
+
     const aiScanBtn = document.getElementById("valuator-ai-scan-btn");
     if (aiScanBtn) {
       aiScanBtn.addEventListener("click", () => {
@@ -7892,11 +7990,15 @@ class VehicleValuatorManager {
     const motorEl = document.getElementById("valuator-motor-input");
     const fallasEl = document.getElementById("valuator-fallas-input");
     const colorEl = document.getElementById("valuator-color-input");
+    const vinEl = document.getElementById("valuator-vin-input");
+    const nhtsaDetailsEl = document.getElementById("valuator-nhtsa-details-input");
 
     this.marca = (marcaEl && marcaEl.value.trim()) || "Ford";
     this.vehiculo = (vehiculoEl && vehiculoEl.value.trim()) || "Explorer";
     this.anio = (anioEl && anioEl.value.trim()) || "2006";
     this.motor = (motorEl && motorEl.value.trim()) || "4.0L V6";
+    this.vin = (vinEl && vinEl.value.trim().toUpperCase()) || "";
+    this.nhtsaDetails = (nhtsaDetailsEl && nhtsaDetailsEl.value.trim()) || "";
     this.fallas = (fallasEl && fallasEl.value.trim()) || "";
     if (colorEl && colorEl.value.trim()) {
       this.vehicleColor = colorEl.value.trim();
@@ -7908,6 +8010,78 @@ class VehicleValuatorManager {
       this.lastInspectionFallas !== this.fallas
     )) {
       this.resetVisualInspection();
+    }
+  }
+
+  async decodeVinWithNhtsa() {
+    const vinInput = document.getElementById("valuator-vin-input");
+    const statusEl = document.getElementById("valuator-vin-decode-status");
+    const button = document.getElementById("valuator-decode-vin-btn");
+    const vin = String(vinInput?.value || "").replace(/[\s-]/g, "").toUpperCase();
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
+      if (statusEl) statusEl.textContent = "Ingresa un VIN válido de 17 caracteres (sin I, O ni Q).";
+      vinInput?.focus();
+      return;
+    }
+
+    if (vinInput) vinInput.value = vin;
+    if (button) {
+      button.disabled = true;
+      button.classList.add("opacity-50", "cursor-not-allowed");
+    }
+    if (statusEl) statusEl.textContent = "Consultando NHTSA vPIC; no se usa IA...";
+
+    try {
+      const result = await window.decodeVehicleVin(vin);
+      const vehicle = result?.vehicle || {};
+      if (!vehicle.make && !vehicle.model && !vehicle.modelYear) {
+        throw new Error("NHTSA no devolvió marca, modelo ni año para este VIN.");
+      }
+
+      const setField = (id, value) => {
+        const field = document.getElementById(id);
+        if (field && value) field.value = value;
+      };
+      setField("valuator-marca-input", vehicle.make);
+      setField("valuator-vehiculo-input", vehicle.model);
+      setField("valuator-anio-input", vehicle.modelYear);
+
+      const displacement = Number(vehicle.displacementL);
+      const displacementLabel = vehicle.displacementL && Number.isFinite(displacement)
+        ? `${displacement.toFixed(1)}L`
+        : "";
+      const engine = [
+        displacementLabel,
+        vehicle.cylinders ? `${vehicle.cylinders} cilindros` : "",
+        vehicle.engineModel || ""
+      ].filter(Boolean).join(" ");
+      setField("valuator-motor-input", engine);
+
+      const extraDetails = [
+        ["Transmisión", vehicle.transmission],
+        ["Tracción", vehicle.driveType],
+        ["Carrocería", vehicle.bodyClass],
+        ["Versión", vehicle.trim],
+        ["Serie", vehicle.series],
+        ["Combustible", vehicle.fuelType]
+      ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(" · ");
+      setField("valuator-nhtsa-details-input", extraDetails);
+      this.readFormInputs();
+
+      if (statusEl) {
+        const apiWarning = result.errorCode && result.errorCode !== "0"
+          ? ` Aviso NHTSA: ${result.errorText || `código ${result.errorCode}`}.`
+          : "";
+        statusEl.textContent = `Datos de NHTSA vPIC cargados en campos editables: ${[vehicle.make, vehicle.model, vehicle.modelYear].filter(Boolean).join(" ")}. Confirma los datos antes de continuar.${apiWarning}`;
+      }
+    } catch (error) {
+      console.error("No se pudo decodificar el VIN con NHTSA vPIC:", error);
+      if (statusEl) statusEl.textContent = `No se completó la decodificación: ${error.message || error}`;
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.classList.remove("opacity-50", "cursor-not-allowed");
+      }
     }
   }
 
@@ -9196,29 +9370,6 @@ Responde ÚNICAMENTE con un array JSON válido sin bloques markdown ni texto adi
       console.warn("Error en búsqueda de imágenes en Wikimedia Commons:", e);
     }
 
-    // Fuente Secundaria: Búsqueda de artículos en Wikipedia (Español e Inglés)
-    if (candidateMap.size < 3 && cleanMarca && cleanVehiculo) {
-      try {
-        const endpoints = [
-          `https://es.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanMarca + " " + cleanVehiculo)}&gsrlimit=8&prop=pageimages&piprop=original|thumbnail&pithumbsize=800&format=json&origin=*`,
-          `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanMarca + " " + cleanVehiculo)}&gsrlimit=8&prop=pageimages&piprop=original|thumbnail&pithumbsize=800&format=json&origin=*`
-        ];
-        for (const ep of endpoints) {
-          const res = await fetch(ep);
-          if (res.ok) {
-            const data = await res.json();
-            const pages = Object.values(data?.query?.pages || {});
-            for (const page of pages) {
-              const imgUrl = page?.thumbnail?.source || page?.original?.source;
-              if (imgUrl) evaluateCandidate(page.title || "", imgUrl);
-            }
-          }
-        }
-      } catch (e) {
-        console.warn("Error en Wikipedia Pageimages API:", e);
-      }
-    }
-
     const sorted = Array.from(candidateMap.values())
       .sort((a, b) => b.score - a.score)
       .map(c => c.url);
@@ -9850,7 +10001,9 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.readFormInputs();
     const model = this.currentModelName || `${this.marca} ${this.vehiculo} ${this.anio} ${this.motor}`.trim();
 
-    const vinInput = prompt("Introduce el número de serie / VIN o placas del vehículo (opcional):", "") || "";
+    const vinInput = document.getElementById("valuator-vin-input")?.value.trim()
+      || prompt("Introduce el número de serie / VIN o placas del vehículo (opcional):", "")
+      || "";
 
     const mainPhoto = this.selectedVehicleMainImage || this.referenceImageUrl || this.photos.frente || "";
     const allVehiclePhotos = [
@@ -9876,7 +10029,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         vin: vinInput,
         foto_principal: mainPhoto,
         fotos: uniqueVehiclePhotos,
-        notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}`
+        notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}${this.nhtsaDetails ? `. Datos NHTSA vPIC: ${this.nhtsaDetails}` : ""}`
       });
     }
 
@@ -11780,10 +11933,13 @@ window.returnsManager = new ReturnsManager();
 // ai_price_updater.js - Actualización de Compatibilidad, Precios 3:1 y Demanda Estadística mediante IA
 // Fundamentada estrictamente en manuales de fabricante, catálogos OEM oficiales, relación 3:1 sobre el COSTO y analítica de mercado digital
 
+const OEM_VARIANT_AI_ENABLED = false;
+
 class AIPriceUpdaterManager {
   constructor() {
     this.proposals = [];
     this.isAnalyzing = false;
+    this.updateMode = null;
     this.backgroundCheckStarted = false;
     this.backgroundCheckPromise = null;
     this.nextBackgroundRetryAt = 0;
@@ -11798,17 +11954,61 @@ class AIPriceUpdaterManager {
   }
 
   openModal() {
+    this.openUpdateOptions();
+  }
+
+  openUpdateOptions() {
+    document.getElementById("inventory-update-options-modal")?.classList.remove("hidden");
+  }
+
+  closeUpdateOptions() {
+    document.getElementById("inventory-update-options-modal")?.classList.add("hidden");
+  }
+
+  async startUpdateMode(mode) {
+    if (mode !== "compatibility" && mode !== "price") return;
+    this.updateMode = mode;
+    this.closeUpdateOptions();
     const modal = document.getElementById("ai-price-update-modal");
     if (!modal) return;
     modal.classList.remove("hidden");
-    this.runAnalysis();
+    this.updateModeUI();
+    await this.runAnalysis({ skipRemotePriceLookup: true });
+  }
+
+  updateModeUI() {
+    const compatibilityMode = this.updateMode === "compatibility";
+    const subtitle = document.getElementById("inventory-update-modal-subtitle");
+    const queryButton = document.getElementById("ai-price-recheck-web-btn");
+    const queryLabel = document.getElementById("ai-price-recheck-web-label");
+    if (subtitle) {
+      subtitle.textContent = compatibilityMode
+        ? "Compatibilidad OEM por pieza, vehículo y año; búsqueda sin IA."
+        : "Precio usado de mercado; demanda, frecuencia estimada y regla 3:1 locales.";
+    }
+    if (queryButton) queryButton.title = compatibilityMode
+      ? "Buscar compatibilidad OEM solo para las piezas marcadas"
+      : "Consultar precios de Mercado Libre solo para las piezas marcadas";
+    if (queryLabel) queryLabel.textContent = compatibilityMode
+      ? "Buscar OEM seleccionadas"
+      : "Consultar precios seleccionados";
+
+    this.applyUpdateModeColumns();
+    this.renderProposals();
+  }
+
+  applyUpdateModeColumns() {
+    document.querySelectorAll("[data-update-mode-column]").forEach(element => {
+      const mode = element.getAttribute("data-update-mode-column");
+      element.classList.toggle("hidden", mode !== "both" && mode !== this.updateMode);
+    });
   }
 
   openVariantsModal() {
     const modal = document.getElementById("ai-price-update-modal");
     if (!modal) return;
     modal.classList.remove("hidden");
-    this.runAnalysis({ skipRemotePriceAI: true }).then(() => {
+    this.runAnalysis({ skipRemotePriceLookup: true }).then(() => {
       // Enfocar hacia el botón de consulta de variantes
       const btn = document.getElementById("ai-price-fetch-variants-btn");
       if (btn) {
@@ -11822,8 +12022,10 @@ class AIPriceUpdaterManager {
   closeModal() {
     const modal = document.getElementById("ai-price-update-modal");
     if (modal) modal.classList.add("hidden");
+    this.closeUpdateOptions();
     this.proposals = [];
     this.isAnalyzing = false;
+    this.updateMode = null;
   }
 
   initializeBackgroundChecks() {
@@ -12098,7 +12300,7 @@ class AIPriceUpdaterManager {
 
   _loadPricingCache() {
     try {
-      const raw = localStorage.getItem(this.ownerStorageKey("oem_pricing_compat_cache"));
+      const raw = localStorage.getItem(this.ownerStorageKey("mercadolibre_used_price_cache_v1"));
       const parsed = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === "object" ? parsed : {};
     } catch {
@@ -12108,7 +12310,7 @@ class AIPriceUpdaterManager {
 
   _savePricingCache(cache) {
     try {
-      localStorage.setItem(this.ownerStorageKey("oem_pricing_compat_cache"), JSON.stringify(cache || {}));
+      localStorage.setItem(this.ownerStorageKey("mercadolibre_used_price_cache_v1"), JSON.stringify(cache || {}));
     } catch (_) {}
   }
 
@@ -12119,21 +12321,21 @@ class AIPriceUpdaterManager {
     return Math.max(150, min3a1);
   }
 
-  async _fetchBatchCompatAndPrices(batch) {
+  async _fetchBatchCompatAndPricesWithAI(batch) {
     if (!batch || !batch.length) return {};
     const items = batch.map(p => ({
       id: p.id,
       pieza: p.pieza || "",
       vehiculo: p.vehiculo || "",
       anio: p.anio || "",
-      precio_base_actual: p.currentBase || 0,
-      compatibilidad_actual: p.currentCompat || ""
+      precio_base_actual: p.currentBase || 0
     }));
 
-    const prompt = `Usa Google Search para consultar precios vigentes en México de piezas usadas originales (OEM) y compatibilidad oficial en catálogos/manuales OEM por año y modelo.
+    const prompt = `Usa Google Search únicamente para consultar precios vigentes en México de piezas usadas originales (OEM).
 No calcules ni devuelvas precio mínimo (se calcula aparte). Estima demanda ("Alta", "Media" o "Baja") solo con respaldo de mercado.
+La compatibilidad y las variantes OEM se consultan por separado en catálogos permitidos, sin IA. No las infieras ni las devuelvas.
 Devuelve ÚNICAMENTE un array JSON válido con esta estructura para cada id:
-[{"id":"...","precio_base":0,"compatibilidad":"...","fuente_manual":"nombre o URL de catálogo OEM","referencia_mercado":"plataforma y rango MXN o URL","demanda":"Alta|Media|Baja","busquedas_info":"resumen breve"}]
+[{"id":"...","precio_base":0,"referencia_mercado":"plataforma y rango MXN o URL","demanda":"Alta|Media|Baja","busquedas_info":"resumen breve"}]
 Si no encuentras dato confiable para algún campo, déjalo en 0 o cadena vacía "".
 Piezas:
 ${JSON.stringify(items)}`;
@@ -12164,7 +12366,38 @@ ${JSON.stringify(items)}`;
         });
       }
     } catch (parseErr) {
-      console.warn("No se pudo parsear JSON de compatibilidad y precios:", parseErr, rawText);
+      console.warn("No se pudo parsear JSON de precios con IA:", parseErr, rawText);
+    }
+    return resultsMap;
+  }
+
+  async _fetchMercadoLibrePriceBatch(batch) {
+    const items = batch.map(proposal => {
+      const vehicle = String(proposal.vehiculo || "").trim();
+      const [make = "", ...modelTokens] = vehicle.split(/\s+/);
+      return {
+        id: String(proposal.id),
+        make,
+        vehicle: modelTokens.join(" ") || vehicle,
+        year: String(proposal.anio || ""),
+        part: String(proposal.pieza || "")
+      };
+    });
+    const response = await window.callOemCatalogSearch({ action: "market_prices", items });
+    const resultsMap = {};
+    for (const result of Array.isArray(response.results) ? response.results : []) {
+      if (!result?.id) continue;
+      const count = Number(result.sampleCount) || 0;
+      const medianPrice = Number(result.medianPrice) || 0;
+      resultsMap[String(result.id)] = {
+        precio_base: medianPrice,
+        referencia_mercado: medianPrice
+          ? `${count} publicaciones usadas comparables · mediana $${medianPrice.toLocaleString("es-MX")} MXN`
+          : result.error || "Sin mediana confiable de Mercado Libre.",
+        searchUrl: result.searchUrl || "",
+        marketListings: Array.isArray(result.sample) ? result.sample : [],
+        marketError: result.error || ""
+      };
     }
     return resultsMap;
   }
@@ -12205,7 +12438,7 @@ ${JSON.stringify(items)}`;
       return;
     }
 
-    if (countEl) countEl.textContent = `Analizando ${parts.length} piezas de ${activeVehicle || "inventario"} con relación 3:1 local y búsqueda OEM...`;
+    if (countEl) countEl.textContent = `Calculando demanda, frecuencia estimada y regla 3:1 local para ${parts.length} piezas...`;
 
     // Mapear costos de vehículos por modelo/id para la distribución exacta de 3:1
     const vehicleCostMap = new Map();
@@ -12228,7 +12461,7 @@ ${JSON.stringify(items)}`;
 
     const pricingCache = this._loadPricingCache();
     const forceRemote = Boolean(options.forceRemote);
-    const skipRemotePriceAI = Boolean(options.skipRemotePriceAI);
+    const skipRemotePriceLookup = options.skipRemotePriceLookup !== false;
     const toFetchRemote = [];
     let resolvedFromCache = 0;
 
@@ -12241,9 +12474,6 @@ ${JSON.stringify(items)}`;
       const vKey = (part.vehiculo_origen || "General").trim().toLowerCase();
 
       const demandData = this.calculatePartDemand(part.pieza);
-      const oemCompatRef = this._calculateOEMCompatibility(part);
-      const oemPriceRef = this._calculateOEMMarketPrice(part);
-
       const siblingParts = vehiclePartsMap.get(vKey) || [part];
       const sumBaseInVehicle = siblingParts.reduce((acc, sp) => acc + (Number(sp.precio_base) || 1500), 0);
 
@@ -12262,25 +12492,25 @@ ${JSON.stringify(items)}`;
       };
 
       let factorPieza = calcFactorPieza(demandData.demanda);
-      let suggestedBase = oemPriceRef.suggestedBase;
-      let suggestedCompat = oemCompatRef.compatibilidad;
-      let fuenteManual = oemCompatRef.fuenteManual;
-      let marketReference = oemPriceRef.marketReference;
+      let suggestedBase = currentBase;
+      let suggestedCompat = currentCompat;
+      let fuenteManual = "";
+      let marketReference = "Consulta de precio usada pendiente";
+      let marketSearchUrl = "";
+      let marketListings = [];
       let demanda = demandData.demanda;
       let busquedas_info = demandData.busquedas_info;
 
       const cacheKey = this._getVariantCacheKey(part);
-      const cached = !forceRemote ? pricingCache[cacheKey] : null;
+      const cacheEntry = pricingCache[cacheKey];
+      const cacheIsFresh = Number(cacheEntry?.observedAt) > 0 &&
+        Date.now() - Number(cacheEntry.observedAt) < 24 * 60 * 60 * 1000;
+      const cached = !forceRemote && cacheIsFresh ? cacheEntry : null;
       if (cached && typeof cached === "object") {
-        if (Number(cached.precio_base) > 0) suggestedBase = Math.round(Number(cached.precio_base) / 50) * 50;
-        if (cached.compatibilidad) suggestedCompat = cached.compatibilidad;
-        if (cached.fuente_manual) fuenteManual = cached.fuente_manual;
+        if (Number(cached.precio_base) > 0) suggestedBase = Number(cached.precio_base);
         if (cached.referencia_mercado) marketReference = cached.referencia_mercado;
-        if (cached.demanda) {
-          demanda = cached.demanda;
-          factorPieza = calcFactorPieza(demanda);
-        }
-        if (cached.busquedas_info) busquedas_info = cached.busquedas_info;
+        if (cached.searchUrl) marketSearchUrl = cached.searchUrl;
+        if (Array.isArray(cached.marketListings)) marketListings = cached.marketListings;
         resolvedFromCache++;
       }
 
@@ -12301,6 +12531,13 @@ ${JSON.stringify(items)}`;
         suggestedMin: suggestedMin3a1,
         suggestedCompat,
         suggestedObservacion: "",
+        oemCatalogResults: [],
+        oemCatalogLinks: [],
+        oemCatalogStatus: "",
+        compatibilityReady: false,
+        marketPriceReady: false,
+        marketListings,
+        marketSearchUrl,
         fuenteManual,
         marketReference,
         diffBase: suggestedBase - currentBase,
@@ -12310,59 +12547,47 @@ ${JSON.stringify(items)}`;
         selected: true
       };
 
-      if (!cached && !skipRemotePriceAI) {
+      if (!cached && !skipRemotePriceLookup) {
         toFetchRemote.push(proposal);
       }
       return proposal;
     });
 
     // Etapa 1 web: consultar en internet con googleSearch solo piezas no cacheadas (lotes de 15, pausa 6s si >1 lote)
-    let error429 = false;
+    let marketLookupError = false;
     if (toFetchRemote.length > 0) {
-      const batchSize = 15;
+      const batchSize = 5;
       const totalBatches = Math.ceil(toFetchRemote.length / batchSize);
       for (let b = 0; b < toFetchRemote.length; b += batchSize) {
         const batchIndex = Math.floor(b / batchSize);
         const currentBatch = toFetchRemote.slice(b, b + batchSize);
 
         if (batchIndex > 0) {
-          if (countEl) countEl.textContent = `Pausa de 6s entre lotes... (Lote ${batchIndex + 1} de ${totalBatches})`;
-          await new Promise(r => setTimeout(r, 6000));
+          if (countEl) countEl.textContent = `Pausa breve entre consultas de mercado... (Lote ${batchIndex + 1} de ${totalBatches})`;
+          await new Promise(r => setTimeout(r, 1200));
         }
 
-        if (countEl) countEl.textContent = `Consultando compatibilidad y precios reales en internet: lote ${batchIndex + 1} de ${totalBatches} (${currentBatch.length} piezas)...`;
+        if (countEl) countEl.textContent = `Consultando publicaciones usadas comparables en Mercado Libre México: lote ${batchIndex + 1} de ${totalBatches} (${currentBatch.length} piezas)...`;
 
         try {
-          const remoteMap = await this._fetchBatchCompatAndPrices(currentBatch);
+          const remoteMap = await this._fetchMercadoLibrePriceBatch(currentBatch);
           currentBatch.forEach(p => {
             const remote = remoteMap[String(p.id)];
             if (!remote) return;
             const cacheEntry = {};
             if (Number(remote.precio_base) > 0) {
-              p.suggestedBase = Math.round(Number(remote.precio_base) / 50) * 50;
+              p.suggestedBase = Number(remote.precio_base);
               p.diffBase = p.suggestedBase - p.currentBase;
               cacheEntry.precio_base = p.suggestedBase;
             }
-            if (typeof remote.compatibilidad === "string" && remote.compatibilidad.trim()) {
-              p.suggestedCompat = remote.compatibilidad.trim();
-              cacheEntry.compatibilidad = p.suggestedCompat;
-            }
-            if (typeof remote.fuente_manual === "string" && remote.fuente_manual.trim()) {
-              p.fuenteManual = remote.fuente_manual.trim();
-              cacheEntry.fuente_manual = p.fuenteManual;
-            }
-            if (typeof remote.referencia_mercado === "string" && remote.referencia_mercado.trim()) {
-              p.marketReference = remote.referencia_mercado.trim();
+            p.marketReference = remote.referencia_mercado;
+            p.marketSearchUrl = remote.searchUrl;
+            p.marketListings = remote.marketListings;
+            if (Number(remote.precio_base) > 0) {
               cacheEntry.referencia_mercado = p.marketReference;
-            }
-            if (remote.demanda === "Alta" || remote.demanda === "Media" || remote.demanda === "Baja") {
-              p.demanda = remote.demanda;
-              p.badgeColor = p.demanda === "Alta" ? "emerald" : (p.demanda === "Media" ? "blue" : "slate");
-              cacheEntry.demanda = p.demanda;
-            }
-            if (typeof remote.busquedas_info === "string" && remote.busquedas_info.trim()) {
-              p.busquedas_info = remote.busquedas_info.trim();
-              cacheEntry.busquedas_info = p.busquedas_info;
+              cacheEntry.searchUrl = p.marketSearchUrl;
+              cacheEntry.marketListings = p.marketListings;
+              cacheEntry.observedAt = Date.now();
             }
             // Recalcular Precio Mínimo 3:1 siempre 100% local
             const fp = p._calcFactorPieza(p.demanda);
@@ -12375,15 +12600,9 @@ ${JSON.stringify(items)}`;
           this._savePricingCache(pricingCache);
         } catch (err) {
           const errMsg = String(err?.message || err?.errorDetail || err || "");
-          if (err?.status === 429 || errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") || errMsg.includes("Too Many Requests")) {
-            error429 = true;
-            const retrySec = window.extractRetrySecondsFromError(err);
-            alert(`⚠️ Límite de cuota alcanzado (Error 429: RESOURCE_EXHAUSTED).\n\n${errMsg}\n\nSe muestran los cálculos locales 3:1${resolvedFromCache ? ` y ${resolvedFromCache} piezas desde caché` : ""}.`);
-            window.startAICooldownTimer(retrySec);
-            break;
-          } else {
-            console.warn("Error al consultar compatibilidad y precios en internet:", errMsg);
-          }
+          marketLookupError = true;
+          console.error("No se pudieron consultar precios usados de Mercado Libre:", errMsg);
+          if (countEl) countEl.textContent = `La consulta de Mercado Libre falló: ${errMsg}. Se conservaron los precios actuales y el mínimo 3:1 local.`;
         }
       }
     }
@@ -12396,8 +12615,8 @@ ${JSON.stringify(items)}`;
     if (actionsEl) actionsEl.classList.remove("hidden");
 
     this.renderProposals();
-    if (!error429 && !skipRemotePriceAI && toFetchRemote.length === 0 && resolvedFromCache > 0 && countEl) {
-      countEl.textContent = `${this.proposals.length} refacciones analizadas (${resolvedFromCache} desde caché sin gastar cuota | Precio Mínimo 3:1 local)`;
+    if (!marketLookupError && !skipRemotePriceLookup && toFetchRemote.length === 0 && resolvedFromCache > 0 && countEl) {
+      countEl.textContent = `${this.proposals.length} refacciones analizadas (${resolvedFromCache} precios desde caché de Mercado Libre | Precio Mínimo 3:1 local)`;
     }
   }
 
@@ -12641,6 +12860,11 @@ ${JSON.stringify(items)}`;
 
   // --- ETAPA 2: CONSULTA DE VARIANTES TÉCNICAS OEM CON IA (POR LOTES DE 15-20 PIEZAS) ---
   async fetchVariantsForSelected() {
+    if (!OEM_VARIANT_AI_ENABLED) {
+      alert("La consulta de variantes con IA está desactivada. Usa la búsqueda directa en catálogos OEM.");
+      return;
+    }
+
     const selected = this.proposals.filter(p => p.selected);
     if (!selected.length) {
       alert("⚠️ No tienes ninguna pieza seleccionada para consultar variantes. Marca las casillas de las piezas que deseas consultar.");
@@ -12761,12 +12985,210 @@ ${JSON.stringify(items)}`;
     }
   }
 
+  async searchOEMCatalogs(index, render = true) {
+    const proposal = this.proposals[index];
+    if (!proposal || proposal.oemCatalogLoading) return;
+    proposal.compatibilityReady = false;
+    proposal.oemCatalogResults = [];
+    proposal.oemCatalogLinks = [];
+    if (typeof window.searchOemCatalogs !== "function") {
+      proposal.oemCatalogStatus = "La búsqueda OEM directa no está disponible.";
+      if (render) this.renderProposals();
+      return;
+    }
+
+    proposal.oemCatalogLoading = true;
+    proposal.oemCatalogStatus = "Consultando catálogos permitidos sin IA...";
+    if (render) this.renderProposals();
+    try {
+      const vehicleRaw = String(proposal.vehiculo || "").trim();
+      const year = String(proposal.anio || "").match(/\b(19|20)\d{2}\b/)?.[0] ||
+        vehicleRaw.match(/\b(19|20)\d{2}\b/)?.[0] || "";
+      const vehicle = vehicleRaw
+        .replace(/\([^)]*\)/g, " ")
+        .replace(/\b(19|20)\d{2}\b/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const make = vehicle.split(/\s+/)[0] || "";
+      const vehicleLabel = `${vehicle || vehicleRaw}${year ? ` ${year}` : ""}`;
+      const pieceName = String(proposal.pieza || "").trim();
+      const searchPart = pieceName.replace(/\bvicera(s?)\b/gi, (_, plural) => `visera${plural}`);
+      const partSearchQuery = /\bvisera(s?)\b/i.test(searchPart) ? `${searchPart} sun visor` : searchPart;
+      const result = await window.searchOemCatalogs({
+        make,
+        vehicle,
+        year,
+        part: partSearchQuery
+      });
+      const unavailableSources = (Array.isArray(result.sources) ? result.sources : [])
+        .filter(source => !source.available)
+        .map(source => source.source);
+      const allowedDomains = ["charm.li", "partsouq.com", "7zap.com", "catcar.info"];
+      const isAllowedLink = link => {
+        try {
+          const url = new URL(link?.url || "");
+          return url.protocol === "https:" &&
+            allowedDomains.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+        } catch {
+          return false;
+        }
+      };
+      const normalizeSearchText = value => String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+      const modelTerms = normalizeSearchText(vehicle).split(/\s+/)
+        .filter(term => term.length >= 3 && term !== normalizeSearchText(make));
+      const partTerms = normalizeSearchText(partSearchQuery).split(/\s+/)
+        .filter(term => term.length >= 4 && !["para", "pieza", "parte"].includes(term))
+        .map(term => term.endsWith("s") ? term.slice(0, -1) : term);
+      if (/\bvisera(s?)\b/i.test(partSearchQuery)) partTerms.push("visor");
+      const hasSpecificApplication = link => {
+        if (!isAllowedLink(link) || !partTerms.length || (!modelTerms.length && !year)) return false;
+        const url = new URL(link.url);
+        const searchable = normalizeSearchText(`${link.title} ${url.pathname}`);
+        const tokens = searchable.split(/\s+/);
+        const hasPart = partTerms.some(term => tokens.includes(term) || tokens.includes(`${term}s`));
+        const hasVehicle = modelTerms.some(term => tokens.includes(term));
+        return hasPart && (hasVehicle || (year && tokens.includes(year)));
+      };
+      proposal.oemCatalogResults = (Array.isArray(result.results) ? result.results : []).filter(hasSpecificApplication);
+      proposal.oemCatalogLinks = (Array.isArray(result.searchLinks) ? result.searchLinks : []).filter(isAllowedLink);
+      const firstCandidate = proposal.oemCatalogResults[0];
+      const sourceName = String(firstCandidate?.source || proposal.oemCatalogLinks[0]?.source || "catálogos OEM");
+      const candidateTitle = String(firstCandidate?.title || "").trim();
+      proposal.suggestedCompat = candidateTitle
+        ? `${vehicleLabel} — ${candidateTitle} (Fuente: ${sourceName}). Confirma número de parte y variante.`
+        : `Sin aplicación OEM específica encontrada para ${pieceName} en ${vehicleLabel}.`;
+      proposal.compatibilityReady = Boolean(firstCandidate);
+      proposal.oemCatalogStatus = proposal.oemCatalogResults.length
+        ? `${proposal.oemCatalogResults.length} aplicación(es) específica(s) para ${vehicleLabel}; revisa las fuentes.`
+        : `Las fuentes no confirmaron una aplicación específica de ${pieceName} para ${vehicleLabel}${unavailableSources.length ? `; sin respuesta: ${unavailableSources.join(", ")}` : ""}.`;
+    } catch (error) {
+      console.error("No se pudo consultar los catálogos OEM:", error);
+      proposal.oemCatalogStatus = `Error en la consulta OEM: ${error.message}`;
+    } finally {
+      proposal.oemCatalogLoading = false;
+      if (render) this.renderProposals();
+    }
+  }
+
+  async runSelectedUpdate() {
+    if (this.updateMode === "compatibility") {
+      return this.searchSelectedOEMCatalogs();
+    }
+    if (this.updateMode === "price") {
+      return this.recheckSelectedMarketPrices();
+    }
+    this.openUpdateOptions();
+  }
+
+  async searchSelectedOEMCatalogs() {
+    const selected = this.proposals
+      .map((proposal, index) => ({ proposal, index }))
+      .filter(item => item.proposal.selected);
+    const countEl = document.getElementById("ai-price-item-count");
+    const button = document.getElementById("ai-price-recheck-web-btn");
+    if (!selected.length) {
+      if (countEl) countEl.textContent = "Selecciona al menos una pieza para buscar compatibilidad OEM.";
+      return;
+    }
+    if (this.isAnalyzing) return;
+
+    this.isAnalyzing = true;
+    if (button) button.disabled = true;
+    let completed = 0;
+    try {
+      for (let offset = 0; offset < selected.length; offset += 3) {
+        const batch = selected.slice(offset, offset + 3);
+        if (countEl) countEl.textContent = `Buscando compatibilidad OEM ${offset + 1}-${offset + batch.length} de ${selected.length} piezas seleccionadas...`;
+        await Promise.all(batch.map(item => this.searchOEMCatalogs(item.index, false)));
+        completed += batch.length;
+        this.renderProposals();
+      }
+    } finally {
+      this.isAnalyzing = false;
+      if (button) button.disabled = false;
+      this.renderProposals();
+      const resultsReady = selected.filter(item => item.proposal.compatibilityReady).length;
+      if (countEl) countEl.textContent = `${resultsReady} de ${completed} consultas OEM completadas. Revisa año, candidato y fuentes antes de guardar.`;
+    }
+  }
+
+  async recheckSelectedMarketPrices() {
+    const selected = this.proposals.filter(proposal => proposal.selected);
+    const countEl = document.getElementById("ai-price-item-count");
+    const button = document.getElementById("ai-price-recheck-web-btn");
+    if (!selected.length) {
+      if (countEl) countEl.textContent = "Selecciona al menos una pieza para consultar precios.";
+      return;
+    }
+    if (this.isAnalyzing) return;
+
+    this.isAnalyzing = true;
+    if (button) button.disabled = true;
+    const pricingCache = this._loadPricingCache();
+    let updated = 0;
+    let failure = "";
+    selected.forEach(proposal => {
+      proposal.marketPriceReady = false;
+    });
+    try {
+      for (let offset = 0; offset < selected.length; offset += 5) {
+        const batch = selected.slice(offset, offset + 5);
+        if (countEl) countEl.textContent = `Consultando precios ${offset + 1}-${offset + batch.length} de ${selected.length} piezas seleccionadas en Mercado Libre...`;
+        const remoteMap = await this._fetchMercadoLibrePriceBatch(batch);
+        batch.forEach(proposal => {
+          const remote = remoteMap[String(proposal.id)];
+          if (!remote) return;
+          proposal.marketReference = remote.referencia_mercado;
+          proposal.marketSearchUrl = remote.searchUrl;
+          proposal.marketListings = remote.marketListings;
+          if (Number(remote.precio_base) > 0) {
+            proposal.suggestedBase = Number(remote.precio_base);
+            proposal.diffBase = proposal.suggestedBase - proposal.currentBase;
+            proposal.suggestedMin = this._recalculateMinPrice3a1(
+              proposal.suggestedBase,
+              proposal._calcFactorPieza(proposal.demanda)
+            );
+            proposal.marketPriceReady = true;
+            pricingCache[this._getVariantCacheKey(proposal._part)] = {
+              precio_base: proposal.suggestedBase,
+              referencia_mercado: proposal.marketReference,
+              searchUrl: proposal.marketSearchUrl,
+              marketListings: proposal.marketListings,
+              observedAt: Date.now()
+            };
+            updated++;
+          }
+        });
+        this.renderProposals();
+      }
+      this._savePricingCache(pricingCache);
+    } catch (error) {
+      failure = String(error?.message || error?.errorDetail || error || "Error desconocido");
+      console.error("No se pudieron consultar precios usados de Mercado Libre:", failure);
+    } finally {
+      this.isAnalyzing = false;
+      if (button) button.disabled = false;
+      this.renderProposals();
+      if (countEl) countEl.textContent = failure
+        ? `Falló la consulta de Mercado Libre: ${failure}. Se conservaron los precios y la demanda locales.`
+        : `${updated} de ${selected.length} piezas seleccionadas tienen una mediana de mercado; demanda y mínimo 3:1 se calcularon localmente.`;
+    }
+  }
+
   renderProposals() {
     const tbody = document.getElementById("ai-price-proposals-tbody");
     const countEl = document.getElementById("ai-price-item-count");
     if (!tbody) return;
+    const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
 
-    if (countEl && !(window.aiCooldownSecondsRemaining > 0)) {
+    if (countEl && (!(window.aiCooldownSecondsRemaining > 0) || this.updateMode === "compatibility" || this.updateMode === "price")) {
       const total = this.proposals.length;
       const selectedCount = this.proposals.filter(p => p.selected).length;
       countEl.textContent = `${total} refacciones analizadas | ${selectedCount} marcadas (Regla 3:1 sobre Costo)`;
@@ -12790,6 +13212,32 @@ ${JSON.stringify(items)}`;
       }
 
       const observacionDisplay = p.suggestedObservacion || p.currentObs || "";
+      const oemResultsHtml = (p.oemCatalogResults || []).map(result =>
+        `<a href="${escapeHtml(result.url)}" target="_blank" rel="noopener noreferrer" class="block text-[10px] text-blue-700 underline">${escapeHtml(result.source)}: ${escapeHtml(result.title)}</a>`
+      ).join("");
+      const oemSearchLinksHtml = (p.oemCatalogLinks || []).map(link =>
+        `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="text-[10px] text-slate-600 underline">Abrir ${escapeHtml(link.source)}</a>`
+      ).join(" · ");
+      const marketListingsHtml = (p.marketListings || []).map(listing => {
+        try {
+          const url = new URL(listing.url);
+          if (url.protocol !== "https:" || !["mercadolibre.com.mx", "mercadolibre.com"].some(domain =>
+            url.hostname === domain || url.hostname.endsWith(`.${domain}`)
+          )) return "";
+          return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" class="block text-[10px] text-blue-700 underline">${escapeHtml(listing.title)} — $${Number(listing.price).toLocaleString("es-MX")} MXN</a>`;
+        } catch {
+          return "";
+        }
+      }).join("");
+      const marketSearchLinkHtml = (() => {
+        try {
+          const url = new URL(p.marketSearchUrl || "");
+          if (url.protocol !== "https:" || url.hostname !== "listado.mercadolibre.com.mx") return "";
+          return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" class="block mt-1 text-[10px] font-bold text-indigo-700 underline">Ver búsqueda en Mercado Libre</a>`;
+        } catch {
+          return "";
+        }
+      })();
 
       html += `
         <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs transition ${p.selected ? 'bg-indigo-50/30' : 'opacity-60'}">
@@ -12811,17 +13259,23 @@ ${JSON.stringify(items)}`;
               <span class="text-[10px] text-slate-500">${p.busquedas_info}</span>
             </div>
           </td>
-          <td class="py-2.5 px-3 align-top min-w-[220px]">
+          <td data-update-mode-column="compatibility" class="py-2.5 px-3 align-top min-w-[220px]">
             <div class="space-y-1">
               <span class="text-[11px] text-emerald-900 font-semibold block bg-emerald-50/80 p-1.5 rounded border border-emerald-200">
-                🔗 ${p.suggestedCompat}
+                  🔗 ${escapeHtml(p.suggestedCompat || "Sin confirmar en catálogo OEM")}
               </span>
               <span class="text-[10px] text-slate-500 block">
-                📚 <em>${p.fuenteManual}</em>
+                Confirma año, número de parte y variante antes de guardar.
               </span>
+              <button type="button" onclick="window.aiPriceUpdaterManager.searchOEMCatalogs(${idx})" ${p.oemCatalogLoading ? "disabled" : ""} class="non-ai-action mt-1 px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold disabled:opacity-50">
+                ${p.oemCatalogLoading ? "Buscando..." : "Buscar catálogos OEM (sin IA)"}
+              </button>
+              ${p.oemCatalogStatus ? `<p class="mt-1 text-[10px] text-slate-600">${escapeHtml(p.oemCatalogStatus)}</p>` : ""}
+              ${oemResultsHtml ? `<div class="mt-1 space-y-1">${oemResultsHtml}</div>` : ""}
+              ${oemSearchLinksHtml ? `<div class="mt-1">${oemSearchLinksHtml}</div>` : ""}
             </div>
           </td>
-          <td class="py-2.5 px-3 align-top whitespace-nowrap">
+          <td data-update-mode-column="price" class="py-2.5 px-3 align-top whitespace-nowrap">
             <div class="flex items-center gap-1.5 font-mono">
               <span class="text-slate-400 line-through text-[11px]">$${p.currentBase.toLocaleString()}</span>
               <span>➔</span>
@@ -12829,7 +13283,7 @@ ${JSON.stringify(items)}`;
             </div>
             <div class="mt-0.5">${diffBadge}</div>
           </td>
-          <td class="py-2.5 px-3 align-top whitespace-nowrap">
+          <td data-update-mode-column="price" class="py-2.5 px-3 align-top whitespace-nowrap">
             <div class="flex items-center gap-1.5 font-mono">
               <span class="text-slate-400 line-through text-[11px]">$${p.currentMin.toLocaleString()}</span>
               <span>➔</span>
@@ -12837,7 +13291,7 @@ ${JSON.stringify(items)}`;
             </div>
             <span class="text-[10px] text-amber-600 font-bold block mt-0.5">Amortiza 3:1 s/ Costo</span>
           </td>
-          <td class="py-2.5 px-3 align-top text-[11px] min-w-[190px]">
+          <td data-update-mode-column="compatibility" class="py-2.5 px-3 align-top text-[11px] min-w-[190px]">
             ${p.suggestedObservacion ? `
               <div class="space-y-1">
                 <span class="text-indigo-950 font-bold block bg-indigo-50 px-2 py-1 rounded border border-indigo-200">
@@ -12851,16 +13305,19 @@ ${JSON.stringify(items)}`;
               <span class="text-slate-400 italic block">Sin variante registrada</span>
             `)}
           </td>
-          <td class="py-2.5 px-3 align-top text-[11px] text-slate-600 min-w-[180px]">
+          <td data-update-mode-column="price" class="py-2.5 px-3 align-top text-[11px] text-slate-600 min-w-[180px]">
             <span class="font-medium bg-white px-2 py-1 rounded border border-slate-200 block text-slate-700">
-              🏷️ ${p.marketReference}
+              🏷️ ${escapeHtml(p.marketReference || "Sin referencia de mercado")}
             </span>
+            ${marketListingsHtml ? `<div class="mt-1 space-y-1">${marketListingsHtml}</div>` : ""}
+            ${marketSearchLinkHtml}
           </td>
         </tr>
       `;
     });
 
     tbody.innerHTML = html;
+    this.applyUpdateModeColumns();
   }
 
   toggleRow(idx, isChecked) {
@@ -12868,7 +13325,7 @@ ${JSON.stringify(items)}`;
       this.proposals[idx].selected = Boolean(isChecked);
     }
     const countEl = document.getElementById("ai-price-item-count");
-    if (countEl && !(window.aiCooldownSecondsRemaining > 0)) {
+    if (countEl && (!(window.aiCooldownSecondsRemaining > 0) || this.updateMode === "compatibility" || this.updateMode === "price")) {
       const total = this.proposals.length;
       const selectedCount = this.proposals.filter(p => p.selected).length;
       countEl.textContent = `${total} refacciones analizadas | ${selectedCount} marcadas`;
@@ -12882,23 +13339,39 @@ ${JSON.stringify(items)}`;
     this.renderProposals();
   }
 
-  // BOTÓN 1: Aceptar TODOS los cambios propuestos (Precios 3:1 + Demanda + Compatibilidad)
+  _isUpdateProposalReady(proposal) {
+    return this.updateMode === "compatibility"
+      ? Boolean(proposal.compatibilityReady)
+      : Boolean(proposal.marketPriceReady);
+  }
+
+  _getUpdatePayload(proposal) {
+    if (this.updateMode === "compatibility") {
+      return { compatibilidad: proposal.suggestedCompat };
+    }
+    return {
+      precio_base: proposal.suggestedBase,
+      precio_minimo: proposal.suggestedMin,
+      demanda: proposal.demanda,
+      busquedas_info: proposal.busquedas_info
+    };
+  }
+
+  // Guardar todos los resultados listos de la operación seleccionada.
   async acceptAll() {
-    if (!this.proposals || this.proposals.length === 0) return;
+    const readyItems = this.proposals.filter(p => this._isUpdateProposalReady(p));
+    if (!readyItems.length) {
+      alert("Primero consulta resultados para las piezas que deseas actualizar.");
+      return;
+    }
     const confirmAction = confirm(
-      `¿Deseas aplicar la actualización de COMPATIBILIDAD, DEMANDA y PRECIOS 3:1 a TODAS las ${this.proposals.length} piezas del inventario?`
+      `¿Deseas guardar los resultados de ${this.updateMode === "compatibility" ? "compatibilidad OEM" : "precio y demanda local"} para ${readyItems.length} piezas?`
     );
     if (!confirmAction) return;
 
     const saves = [];
-    this.proposals.forEach(p => {
-      const part = window.yonkeDB.updatePart(p.id, {
-        precio_base: p.suggestedBase,
-        precio_minimo: p.suggestedMin,
-        compatibilidad: p.suggestedCompat,
-        demanda: p.demanda,
-        busquedas_info: p.busquedas_info
-      });
+    readyItems.forEach(p => {
+      const part = window.yonkeDB.updatePart(p.id, this._getUpdatePayload(p));
       if (part && part._cloudSave) saves.push(part._cloudSave);
     });
 
@@ -12909,31 +13382,25 @@ ${JSON.stringify(items)}`;
       return;
     }
 
-    this._finishUpdate(`✅ ¡Se actualizaron con éxito los PRECIOS (Regla 3:1), DEMANDA y COMPATIBILIDAD OEM de TODAS las piezas (${saves.length})!`);
+    this._finishUpdate(`✅ Se guardaron los resultados de ${this.updateMode === "compatibility" ? "compatibilidad OEM" : "precio y demanda local"} para ${saves.length} piezas.`);
   }
 
-  // BOTÓN 2: Aceptar SOLO los cambios específicos marcados
+  // Guardar solo los resultados listos de las piezas marcadas.
   async acceptSelected() {
-    const selectedItems = this.proposals.filter(p => p.selected);
+    const selectedItems = this.proposals.filter(p => p.selected && this._isUpdateProposalReady(p));
     if (selectedItems.length === 0) {
-      alert("⚠️ No tienes ninguna pieza seleccionada en la lista. Marca las casillas de las piezas que deseas actualizar.");
+      alert("No hay resultados listos en las piezas seleccionadas. Consulta primero la compatibilidad o los precios.");
       return;
     }
 
     const confirmAction = confirm(
-      `¿Deseas aplicar la actualización de COMPATIBILIDAD, DEMANDA y PRECIOS 3:1 ÚNICAMENTE a las ${selectedItems.length} piezas seleccionadas? Las demás conservarán sus datos actuales.`
+      `¿Deseas guardar los resultados de ${this.updateMode === "compatibility" ? "compatibilidad OEM" : "precio y demanda local"} para las ${selectedItems.length} piezas marcadas?`
     );
     if (!confirmAction) return;
 
     const saves = [];
     selectedItems.forEach(p => {
-      const part = window.yonkeDB.updatePart(p.id, {
-        precio_base: p.suggestedBase,
-        precio_minimo: p.suggestedMin,
-        compatibilidad: p.suggestedCompat,
-        demanda: p.demanda,
-        busquedas_info: p.busquedas_info
-      });
+      const part = window.yonkeDB.updatePart(p.id, this._getUpdatePayload(p));
       if (part && part._cloudSave) saves.push(part._cloudSave);
     });
 
@@ -12944,7 +13411,7 @@ ${JSON.stringify(items)}`;
       return;
     }
 
-    this._finishUpdate(`✅ ¡Se actualizaron ${saves.length} piezas seleccionadas con éxito! Las demás no fueron modificadas.`);
+    this._finishUpdate(`✅ Se guardaron los resultados para ${saves.length} piezas marcadas. Las demás no fueron modificadas.`);
   }
 
   // BOTÓN 3: Declinar cambios específicos marcados y mantener el resto
@@ -12972,7 +13439,6 @@ ${JSON.stringify(items)}`;
       const part = window.yonkeDB.updatePart(p.id, {
         precio_base: p.suggestedBase,
         precio_minimo: p.suggestedMin,
-        compatibilidad: p.suggestedCompat,
         demanda: p.demanda,
         busquedas_info: p.busquedas_info
       });
@@ -12991,10 +13457,10 @@ ${JSON.stringify(items)}`;
 
   // BOTÓN 4: Declinar TODOS los cambios (Cancelar sin modificar nada)
   declineAll() {
-    const confirmCancel = confirm("¿Estás seguro de DECLINAR TODOS los cambios propuestos? Ningún precio, demanda ni dato de compatibilidad será modificado.");
+    const confirmCancel = confirm("¿Cancelar esta actualización? No se modificará ningún dato del inventario.");
     if (!confirmCancel) return;
     this.closeModal();
-    alert("ℹ️ Actualización cancelada. Ningún dato fue modificado.");
+    alert("Actualización cancelada. Ningún dato fue modificado.");
   }
 
   _finishUpdate(message) {
