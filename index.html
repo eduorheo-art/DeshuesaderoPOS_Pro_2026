@@ -4814,13 +4814,10 @@ class YonkeDB {
     const dateFormatted = now.toISOString().split("T")[0];
     const timeFormatted = now.toTimeString().split(" ")[0];
     const updatedAt = now.toISOString();
+    const warrantyObservation = `[Garantía aplicada]: ${reason}`;
     const updatedSale = {
       ...sale,
       estado: "DEVUELTO",
-      garantia_fecha: dateFormatted,
-      garantia_hora: timeFormatted,
-      garantia_motivo: reason,
-      garantia_tipo: returnType,
       notas: (sale.notas ? sale.notas + " | " : "") + `[Garantía Aplicada]: ${reason}`,
       updated_at: updatedAt
     };
@@ -4829,12 +4826,14 @@ class YonkeDB {
     if (updatedPart && pieceDestination === "scrapped") {
       updatedPart.estado = "DAÑADA / GARANTÍA";
       updatedPart.cantidad = 0;
-      updatedPart.observacion = (updatedPart.observacion ? updatedPart.observacion + " | " : "") + `[Garantía aplicada]: ${reason}`;
     } else if (updatedPart && pieceDestination === "restock") {
       updatedPart.estado = "En existencia";
       updatedPart.cantidad = (Number(updatedPart.cantidad) || 0) + 1;
       updatedPart.venta_final = null;
       updatedPart.fecha_venta = null;
+    }
+    if (updatedPart && !String(updatedPart.observacion || "").includes(warrantyObservation)) {
+      updatedPart.observacion = [updatedPart.observacion, warrantyObservation].filter(Boolean).join(" | ");
     }
 
     let refundRecord = null;
@@ -4866,10 +4865,6 @@ class YonkeDB {
     const { data: updatedSaleRows, error: saleError } = await client.from("yonke_sales")
       .update({
         estado: updatedSale.estado,
-        garantia_fecha: updatedSale.garantia_fecha,
-        garantia_hora: updatedSale.garantia_hora,
-        garantia_motivo: updatedSale.garantia_motivo,
-        garantia_tipo: updatedSale.garantia_tipo,
         notas: updatedSale.notas,
         updated_at: updatedSale.updated_at
       })
@@ -15085,7 +15080,8 @@ class AppManager {
     let html = "";
     parts.forEach(p => {
       const isVendida = p.estado === "VENDIDO" || (p.cantidad <= 0 && p.estado !== "DAÑADA / GARANTÍA");
-      const isDanada = p.estado === "DAÑADA / GARANTÍA" || (p.observacion && p.observacion.toLowerCase().includes("garantía"));
+      const isDanada = p.estado === "DAÑADA / GARANTÍA";
+      const hasWarrantyObservation = String(p.observacion || "").toLowerCase().includes("garantía");
 
       let statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">En existencia (${escapeHtml(p.cantidad)})</span>`;
       if (isDanada) {
@@ -15094,7 +15090,7 @@ class AppManager {
         statusBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-gray-100 text-gray-700">VENDIDO</span>`;
       }
 
-      const obsHtml = isDanada
+      const obsHtml = isDanada || hasWarrantyObservation
         ? `<span class="text-rose-700 font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">${escapeHtml(p.observacion)}</span>`
         : `<span class="text-gray-600">${escapeHtml(p.observacion || '-')}</span>`;
 
