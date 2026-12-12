@@ -76,6 +76,8 @@ create table if not exists yonke_expenses (
 );
 
 alter table yonke_parts add column if not exists owner_id uuid default auth.uid();
+alter table yonke_parts add column if not exists anio text;
+alter table yonke_parts add column if not exists costo_mercancia_unitario numeric;
 alter table yonke_vehicles add column if not exists owner_id uuid default auth.uid();
 alter table yonke_sales add column if not exists owner_id uuid default auth.uid();
 alter table yonke_expenses add column if not exists owner_id uuid default auth.uid();
@@ -91,6 +93,8 @@ alter table yonke_sales add column if not exists garantia_fecha text;
 alter table yonke_sales add column if not exists garantia_hora text;
 alter table yonke_sales add column if not exists garantia_motivo text;
 alter table yonke_sales add column if not exists garantia_tipo text;
+
+notify pgrst, 'reload schema';
 
 -- =========================================================================
 -- TABLA DE PATIO COMPARTIDO (Alianza FaceCar y Autopartes El Meyuca)

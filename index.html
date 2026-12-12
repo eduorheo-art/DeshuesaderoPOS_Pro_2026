@@ -4289,7 +4289,11 @@ class YonkeDB {
         notas: newVehicle.notas || ""
       };
       if (newVehicle.owner_id) cleanVehicle.owner_id = newVehicle.owner_id;
-      window.yonkeSupabaseClient.from("yonke_vehicles").insert([cleanVehicle]).then().catch(e => console.warn("Sync insert vehicle:", e));
+      newVehicle._cloudSave = window.yonkeSupabaseClient.from("yonke_vehicles").insert([cleanVehicle]).select("id").then(({ data, error }) => {
+        if (error) throw error;
+        if (!data || !data.length) throw new Error("Supabase no confirmó el guardado del vehículo.");
+      });
+      newVehicle._cloudSave.catch(e => console.warn("Sync insert vehicle:", e));
     }
     return newVehicle;
   }
@@ -4392,6 +4396,7 @@ class YonkeDB {
         vehiculo_origen: newPart.vehiculo_origen || "",
         anio: String(newPart.anio || ""),
         pieza: newPart.pieza || "",
+        costo_mercancia_unitario: newPart.costo_mercancia_unitario !== null && newPart.costo_mercancia_unitario !== undefined && Number.isFinite(Number(newPart.costo_mercancia_unitario)) ? Number(newPart.costo_mercancia_unitario) : null,
         fecha_venta: newPart.fecha_venta || null,
         observacion: newPart.observacion || "",
         estado: newPart.estado || "En existencia",
@@ -4400,11 +4405,16 @@ class YonkeDB {
         cantidad: Number(newPart.cantidad) >= 0 ? Number(newPart.cantidad) : 1,
         venta_final: newPart.venta_final !== null && newPart.venta_final !== undefined && newPart.venta_final !== "" ? Number(newPart.venta_final) : null,
         compatibilidad: newPart.compatibilidad || "",
+        demanda: newPart.demanda || "",
         fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
         ubicacion_patio: newPart.ubicacion_patio || "Patio general"
       };
       if (newPart.owner_id) cleanPart.owner_id = newPart.owner_id;
-      window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]).then().catch(e => console.warn("Sync insert part:", e));
+      newPart._cloudSave = window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]).select("id").then(({ data, error }) => {
+        if (error) throw error;
+        if (!data || !data.length) throw new Error("Supabase no confirmó el guardado de " + newPart.pieza);
+      });
+      newPart._cloudSave.catch(e => console.warn("Sync insert part:", e));
     }
     return newPart;
   }
@@ -5086,15 +5096,27 @@ class YonkeDB {
     };
   }
 
-  addExpense({ fecha, concepto, categoria = "general", monto, nota = "" }) {
+  async addExpense({ fecha, concepto, categoria = "general", monto, nota = "" }) {
+    const client = window.yonkeSupabaseClient;
+    if (!client || !navigator.onLine) {
+      throw new Error("Se requiere conexión con Supabase para guardar el gasto de forma permanente.");
+    }
+    if (!this.ownerId) throw new Error("No se pudo identificar la cuenta propietaria del gasto.");
+    const now = new Date().toISOString();
     const expense = {
-      id: "exp-" + Date.now(),
+      id: `exp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       fecha: fecha || new Date().toISOString().split("T")[0],
       concepto: concepto || "Gasto sin concepto",
       categoria: categoria,
       monto: Number(monto) || 0,
-      nota: nota
+      nota: nota,
+      owner_id: this.ownerId,
+      updated_at: now
     };
+    const { data, error } = await client.from("yonke_expenses").insert([expense]).select("id");
+    if (error) throw error;
+    if (!data || !data.length) throw new Error("Supabase no confirmó el guardado del gasto.");
+    expense.negocio = this.getCurrentBusiness();
     this.expenses.unshift(expense);
     this.persist();
     return expense;
@@ -7723,7 +7745,7 @@ class FinancesManager {
     tbody.innerHTML = rowsHtml;
   }
 
-  submitExpense() {
+  async submitExpense() {
     const dateInput = document.getElementById("expense-date");
     const conceptInput = document.getElementById("expense-concept");
     const categorySelect = document.getElementById("expense-category");
@@ -7742,13 +7764,19 @@ class FinancesManager {
       return;
     }
 
-    window.yonkeDB.addExpense({
-      fecha: dateInput ? dateInput.value : new Date().toISOString().split("T")[0],
-      concepto: concepto,
-      categoria: categorySelect ? categorySelect.value : "general",
-      monto: monto,
-      nota: notesInput ? notesInput.value.trim() : ""
-    });
+    try {
+      await window.yonkeDB.addExpense({
+        fecha: dateInput ? dateInput.value : new Date().toISOString().split("T")[0],
+        concepto: concepto,
+        categoria: categorySelect ? categorySelect.value : "general",
+        monto: monto,
+        nota: notesInput ? notesInput.value.trim() : ""
+      });
+    } catch (error) {
+      console.error("No se pudo guardar el gasto operativo:", error);
+      alert("No se pudo guardar el gasto: " + (error.message || error));
+      return;
+    }
 
     // Limpiar formulario y refrescar
     if (conceptInput) conceptInput.value = "";
@@ -7760,23 +7788,29 @@ class FinancesManager {
     alert(`✅ Gasto de ${monto.toLocaleString()} registrado y descontado de ${expenseBox}.`);
   }
 
-  quickPayMoto() {
+  async quickPayMoto() {
     const confirmPay = confirm("¿Registrar el pago mensual de la moto por $2,066.00 descontado de Caja A?");
     if (!confirmPay) return;
 
-    window.yonkeDB.addExpense({
-      fecha: new Date().toISOString().split("T")[0],
-      concepto: "Mensualidad Moto Coppel",
-      categoria: "moto",
-      monto: 2066,
-      nota: "Pago de mensualidad de moto de trabajo"
-    });
+    try {
+      await window.yonkeDB.addExpense({
+        fecha: new Date().toISOString().split("T")[0],
+        concepto: "Mensualidad Moto Coppel",
+        categoria: "moto",
+        monto: 2066,
+        nota: "Pago de mensualidad de moto de trabajo"
+      });
+    } catch (error) {
+      console.error("No se pudo guardar la mensualidad de moto:", error);
+      alert("No se pudo guardar el pago: " + (error.message || error));
+      return;
+    }
 
     this.updateUI();
     alert("🛵 Mensualidad de moto registrada exitosamente!");
   }
 
-  quickPaySalary() {
+  async quickPaySalary() {
     const data = window.yonkeDB.getFinancesSummary();
     const available = data.cajaB.sueldoDisponible;
 
@@ -7797,13 +7831,19 @@ class FinancesManager {
       return;
     }
 
-    window.yonkeDB.addExpense({
-      fecha: new Date().toISOString().split("T")[0],
-      concepto: "Retiro de Sueldo Operador",
-      categoria: "sueldo",
-      monto: amount,
-      nota: `Corte de sueldo personal (Topado a $3,000)`
-    });
+    try {
+      await window.yonkeDB.addExpense({
+        fecha: new Date().toISOString().split("T")[0],
+        concepto: "Retiro de Sueldo Operador",
+        categoria: "sueldo",
+        monto: amount,
+        nota: `Corte de sueldo personal (Topado a $3,000)`
+      });
+    } catch (error) {
+      console.error("No se pudo guardar el retiro de sueldo:", error);
+      alert("No se pudo guardar el retiro: " + (error.message || error));
+      return;
+    }
 
     this.updateUI();
     alert(`👤 Retiro de sueldo por ${amount.toLocaleString()} registrado con éxito.`);
@@ -10287,7 +10327,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
   async openSelectMainPhotoModal() {
     const modal = document.getElementById("valuator-main-photo-modal");
     if (!modal) {
-      this.completeBuyAndRegister(this._pendingCostoCompra);
+      await this.completeBuyAndRegister(this._pendingCostoCompra);
       return;
     }
 
@@ -10407,15 +10447,19 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (modal) modal.classList.add("hidden");
   }
 
-  confirmMainPhotoAndRegister() {
+  async confirmMainPhotoAndRegister() {
     this.closeSelectMainPhotoModal();
     const costo = this._pendingCostoCompra;
-    this.completeBuyAndRegister(costo);
+    await this.completeBuyAndRegister(costo);
   }
 
-  completeBuyAndRegister(costoCompra) {
+  async completeBuyAndRegister(costoCompra) {
     this.readFormInputs();
     const model = this.currentModelName || `${this.marca} ${this.vehiculo} ${this.anio} ${this.motor}`.trim();
+    if (!window.yonkeSupabaseClient || !navigator.onLine) {
+      alert("Conecta el dispositivo a internet antes de cerrar el trato para confirmar el guardado del vehículo y sus piezas.");
+      return;
+    }
 
     const vinInput = document.getElementById("valuator-vin-input")?.value.trim()
       || prompt("Introduce el número de serie / VIN o placas del vehículo (opcional):", "")
@@ -10435,8 +10479,9 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       || (this.vehicleColor && this.vehicleColor !== "Por verificar" ? this.vehicleColor : "No especificado");
 
     // 2. Dar de alta el vehículo en patio (yonkeDB)
+    const cloudSaves = [];
     if (window.yonkeDB && typeof window.yonkeDB.addVehicle === "function") {
-      window.yonkeDB.addVehicle({
+      const newVehicle = window.yonkeDB.addVehicle({
         modelo: model,
         anio: this.anio || "N/A",
         costo: costoCompra,
@@ -10447,6 +10492,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         fotos: uniqueVehiclePhotos,
         notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}${this.nhtsaDetails ? `. Datos NHTSA vPIC: ${this.nhtsaDetails}` : ""}`
       });
+      if (newVehicle?._cloudSave) cloudSaves.push(newVehicle._cloudSave);
     }
 
     // 3. Distribución equitativa y ponderada del COSTO por pieza
@@ -10474,7 +10520,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         const costoUnitario = Math.max(50, Math.round((inversionTotal * pesoPieza) / 50) * 50);
 
         if (window.yonkeDB && typeof window.yonkeDB.addPart === "function") {
-          window.yonkeDB.addPart({
+          const newPart = window.yonkeDB.addPart({
             id: `P-${Date.now()}-${idx}`,
             vehiculo_origen: model,
             anio: this.anio || "",
@@ -10491,10 +10537,24 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
             fotos: mainPhoto ? [mainPhoto] : [],
             ubicacion_patio: `En carrocería ${model}`
           });
+          if (newPart?._cloudSave) cloudSaves.push(newPart._cloudSave);
           piezasAgregadasCount++;
         }
       }
     });
+
+    try {
+      const saveResults = await Promise.allSettled(cloudSaves);
+      const failedSave = saveResults.find(result => result.status === "rejected");
+      if (failedSave) throw failedSave.reason;
+    } catch (error) {
+      console.error("No se confirmó en Supabase el registro de la compra y su despiece:", error);
+      const schemaHint = /PGRST204|schema cache|column/i.test(error.message || "")
+        ? " El esquema de Supabase puede estar desactualizado; aplica las migraciones de yonke_parts indicadas en supabase_schema.sql y vuelve a intentar."
+        : "";
+      alert("No se pudo confirmar el registro en la nube. El trato no se marcó como completado; revisa la conexión y los registros antes de volver a intentarlo." + schemaHint + " Detalle: " + (error.message || error));
+      return;
+    }
 
     // 4. Refrescar todas las vistas para reflejar el auto y las piezas al instante
     if (window.salesManager) {
