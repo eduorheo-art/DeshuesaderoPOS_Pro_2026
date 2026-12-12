@@ -4118,7 +4118,9 @@ class YonkeDB {
                   precio_base: Number(p.precio_base !== undefined ? p.precio_base : p["PRECIO (BASE)"]) || 0,
                   precio_minimo: Number(p.precio_minimo !== undefined ? p.precio_minimo : p["PRECIO (MINIMO)"]) || 0,
                   cantidad: p.cantidad !== undefined ? p.cantidad : (p["CANTIDAD"] !== undefined ? p["CANTIDAD"] : 1),
-                  costo_mercancia_unitario: p.costo_mercancia_unitario !== undefined && p.costo_mercancia_unitario !== null && p.costo_mercancia_unitario !== "" ? Number(p.costo_mercancia_unitario) : null,
+                  costo_mercancia_unitario: p.costo_mercancia_unitario !== undefined && p.costo_mercancia_unitario !== null && p.costo_mercancia_unitario !== ""
+                    ? Number(p.costo_mercancia_unitario)
+                    : (p["COSTO MERCANCIA UNITARIO"] !== undefined && p["COSTO MERCANCIA UNITARIO"] !== "" ? Number(p["COSTO MERCANCIA UNITARIO"]) : null),
                   venta_final: p.venta_final !== undefined ? p.venta_final : p["VENTA FINAL"],
                   fecha_venta: p.fecha_venta || p["FECHA VENTA"] || p["FECHA DE VENTA"] || null,
                   observacion: p.observacion || p["OBSERVACION"] || "",
@@ -4144,17 +4146,26 @@ class YonkeDB {
                 const local = localById.get(String(part.id));
                 const localTime = Date.parse(local?.updated_at || 0) || 0;
                 const cloudTime = Date.parse(part.updated_at || 0) || 0;
-                if (!local || localTime <= cloudTime) return part;
+                if (!local) return part;
+                const hasLocalOnlyMetadata = (!part.anio && local.anio)
+                  || (part.costo_mercancia_unitario === null && local.costo_mercancia_unitario !== null && local.costo_mercancia_unitario !== undefined)
+                  || (!part.demanda && local.demanda)
+                  || (!part.busquedas_info && local.busquedas_info);
+                if (localTime <= cloudTime && !hasLocalOnlyMetadata) return part;
                 const merged = {
                   ...part,
-                  precio_base: local.precio_base,
-                  precio_minimo: local.precio_minimo,
-                  compatibilidad: local.compatibilidad || "",
-                  demanda: local.demanda || "",
-                  busquedas_info: local.busquedas_info || "",
-                  updated_at: local.updated_at
+                  anio: part.anio || local.anio || "",
+                  costo_mercancia_unitario: part.costo_mercancia_unitario ?? local.costo_mercancia_unitario ?? null,
+                  demanda: part.demanda || local.demanda || "",
+                  busquedas_info: part.busquedas_info || local.busquedas_info || "",
+                  ...(localTime > cloudTime ? {
+                    precio_base: local.precio_base,
+                    precio_minimo: local.precio_minimo,
+                    compatibilidad: local.compatibilidad || "",
+                    updated_at: local.updated_at
+                  } : {})
                 };
-                pendingCloud.push(merged);
+                if (localTime > cloudTime) pendingCloud.push(merged);
                 return merged;
               });
               pendingCloud.forEach(part => {
@@ -4307,29 +4318,78 @@ class YonkeDB {
     return this.parts.find(p => String(p.id) === String(id));
   }
 
+  async writePartWithSchemaFallback(write, modernPayload, legacyPayload) {
+    const isSchemaMismatch = error =>
+      error?.code === "PGRST204" || /column|does not exist|schema cache/i.test(error?.message || "");
+    const writePayload = async (payload, optionalFields) => {
+      const currentPayload = { ...payload };
+      for (let attempt = 0; attempt <= Object.keys(payload).length; attempt++) {
+        const result = await write(currentPayload);
+        if (!result.error) return result;
+        if (!isSchemaMismatch(result.error)) return result;
+        const missingColumn = result.error.message?.match(/Could not find the '([^']+)' column/i)?.[1]
+          || result.error.message?.match(/column ["']?([^"'\s]+)["']? does not exist/i)?.[1];
+        const payloadKey = Object.keys(currentPayload).find(key => key.toLowerCase() === String(missingColumn || "").toLowerCase());
+        if (!payloadKey || !optionalFields.has(payloadKey)) return result;
+        console.warn(`La columna opcional ${payloadKey} no existe en Supabase; se conserva localmente.`);
+        delete currentPayload[payloadKey];
+      }
+      return { data: null, error: new Error("No se pudo adaptar el registro de pieza al esquema actual de Supabase.") };
+    };
+
+    let result = await writePayload(modernPayload, new Set(["costo_mercancia_unitario", "demanda", "busquedas_info", "ubicacion_patio"]));
+    if (!result.error || !isSchemaMismatch(result.error)) return result;
+    result = await writePayload(legacyPayload, new Set(["costo_mercancia_unitario", "demanda", "busquedas_info"]));
+    if (!result.error || !isSchemaMismatch(result.error)) return result;
+    result = await writePayload(modernPayload, new Set(["anio", "costo_mercancia_unitario", "demanda", "busquedas_info", "ubicacion_patio"]));
+    return result;
+  }
+
   async savePartToCloud(part) {
     const client = window.yonkeSupabaseClient;
     if (!client) throw new Error("Supabase no está disponible.");
     if (!navigator.onLine) throw new Error("Sin conexión: Supabase no confirmó el guardado.");
-    const payload = {
-      "PRECIO (BASE)": part.precio_base,
-      "PRECIO (MINIMO)": part.precio_minimo,
-      "COMPATIBILIDAD (OTROS)": part.compatibilidad || "",
-      "DEMANDA": part.demanda || "",
-      "CANTIDAD": part.cantidad,
-      "ESTADO": part.estado,
-      "VENTA FINAL": part.venta_final,
-      "FECHA DE VENTA": part.fecha_venta,
-      "OBSERVACION": part.observacion || "",
+    const modernPayload = {
+      vehiculo_origen: part.vehiculo_origen || "",
+      anio: String(part.anio || ""),
+      pieza: part.pieza || "",
+      fecha_venta: part.fecha_venta || null,
+      observacion: part.observacion || "",
+      estado: part.estado || "En existencia",
+      precio_base: Number(part.precio_base) || 0,
+      precio_minimo: Number(part.precio_minimo) || 0,
+      cantidad: Number(part.cantidad) || 0,
+      venta_final: part.venta_final ?? null,
+      costo_mercancia_unitario: part.costo_mercancia_unitario ?? null,
+      compatibilidad: part.compatibilidad || "",
+      demanda: part.demanda || "",
       fotos: Array.isArray(part.fotos) ? part.fotos : [],
-      updated_at: part.updated_at,
-      busquedas_info: part.busquedas_info || ""
+      ubicacion_patio: part.ubicacion_patio || "Patio general",
+      updated_at: part.updated_at
     };
-    let { data, error } = await client.from("yonke_parts").update(payload).eq("id", part.id).select("id");
-    if (error && /busquedas_info/i.test(error.message || "")) {
-      delete payload.busquedas_info;
-      ({ data, error } = await client.from("yonke_parts").update(payload).eq("id", part.id).select("id"));
-    }
+    const legacyPayload = {
+      "MODELO": part.vehiculo_origen || "",
+      "AÑO": String(part.anio || ""),
+      "PIEZA": part.pieza || "",
+      "FECHA DE VENTA": part.fecha_venta || null,
+      "OBSERVACION": part.observacion || "",
+      "ESTADO": part.estado || "En existencia",
+      "PRECIO (BASE)": Number(part.precio_base) || 0,
+      "PRECIO (MINIMO)": Number(part.precio_minimo) || 0,
+      "CANTIDAD": Number(part.cantidad) || 0,
+      "VENTA FINAL": part.venta_final ?? null,
+      "COMPATIBILIDAD (OTROS)": part.compatibilidad || "",
+      costo_mercancia_unitario: part.costo_mercancia_unitario ?? null,
+      demanda: part.demanda || "",
+      busquedas_info: part.busquedas_info || "",
+      fotos: Array.isArray(part.fotos) ? part.fotos : [],
+      updated_at: part.updated_at
+    };
+    const { data, error } = await this.writePartWithSchemaFallback(
+      payload => client.from("yonke_parts").update(payload).eq("id", part.id).select("id"),
+      modernPayload,
+      legacyPayload
+    );
     if (error) throw error;
     if (!data || !data.length) {
       throw new Error("Supabase no confirmó el guardado de " + (part.pieza || part.id));
@@ -4385,7 +4445,8 @@ class YonkeDB {
       demanda: partData.demanda || "",
       busquedas_info: partData.busquedas_info || "",
       fotos: Array.isArray(partData.fotos) ? partData.fotos : [],
-      ubicacion_patio: partData.ubicacion_patio || "Patio general"
+      ubicacion_patio: partData.ubicacion_patio || "Patio general",
+      updated_at: new Date().toISOString()
     };
 
     this.parts.unshift(newPart);
@@ -4410,7 +4471,31 @@ class YonkeDB {
         ubicacion_patio: newPart.ubicacion_patio || "Patio general"
       };
       if (newPart.owner_id) cleanPart.owner_id = newPart.owner_id;
-      newPart._cloudSave = window.yonkeSupabaseClient.from("yonke_parts").insert([cleanPart]).select("id").then(({ data, error }) => {
+      const legacyPart = {
+        id: String(newPart.id),
+        "MODELO": newPart.vehiculo_origen || "",
+        "AÑO": String(newPart.anio || ""),
+        "PIEZA": newPart.pieza || "",
+        "FECHA DE VENTA": newPart.fecha_venta || null,
+        "OBSERVACION": newPart.observacion || "",
+        "ESTADO": newPart.estado || "En existencia",
+        "PRECIO (BASE)": Number(newPart.precio_base) || 0,
+        "PRECIO (MINIMO)": Number(newPart.precio_minimo) || 0,
+        "CANTIDAD": Number(newPart.cantidad) || 0,
+        "VENTA FINAL": newPart.venta_final ?? null,
+        "COMPATIBILIDAD (OTROS)": newPart.compatibilidad || "",
+        costo_mercancia_unitario: newPart.costo_mercancia_unitario ?? null,
+        demanda: newPart.demanda || "",
+        busquedas_info: newPart.busquedas_info || "",
+        fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
+        updated_at: newPart.updated_at
+      };
+      if (newPart.owner_id) legacyPart.owner_id = newPart.owner_id;
+      newPart._cloudSave = this.writePartWithSchemaFallback(
+        payload => window.yonkeSupabaseClient.from("yonke_parts").insert([payload]).select("id"),
+        cleanPart,
+        legacyPart
+      ).then(({ data, error }) => {
         if (error) throw error;
         if (!data || !data.length) throw new Error("Supabase no confirmó el guardado de " + newPart.pieza);
       });
@@ -10549,10 +10634,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       if (failedSave) throw failedSave.reason;
     } catch (error) {
       console.error("No se confirmó en Supabase el registro de la compra y su despiece:", error);
-      const schemaHint = /PGRST204|schema cache|column/i.test(error.message || "")
-        ? " El esquema de Supabase puede estar desactualizado; aplica las migraciones de yonke_parts indicadas en supabase_schema.sql y vuelve a intentar."
-        : "";
-      alert("No se pudo confirmar el registro en la nube. El trato no se marcó como completado; revisa la conexión y los registros antes de volver a intentarlo." + schemaHint + " Detalle: " + (error.message || error));
+      alert("No se pudo confirmar el registro en Supabase con el formato de la tabla existente. No se hicieron cambios al esquema; revisa el error antes de volver a intentar. Detalle: " + (error.message || error));
       return;
     }
 
