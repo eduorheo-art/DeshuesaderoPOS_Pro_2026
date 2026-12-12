@@ -166,6 +166,7 @@
     #nav-dropdown-menu [data-nav-view],
     #nav-dropdown-menu [data-nav-finance-menu],
     #finance-subnav [data-finance-subview],
+    #inventory-subnav [data-inventory-subview],
     .sidebar-footer button {
       width: 100%;
       min-height: 42px;
@@ -182,6 +183,7 @@
     #nav-dropdown-menu [data-nav-view]:hover,
     #nav-dropdown-menu [data-nav-finance-menu]:hover,
     #finance-subnav [data-finance-subview]:hover,
+    #inventory-subnav [data-inventory-subview]:hover,
     .sidebar-footer button:hover {
       border: var(--border-color);
       background: var(--bg-card);
@@ -197,7 +199,8 @@
       background: var(--bg-card);
       color: var(--text-main);
     }
-    #finance-subnav {
+    #finance-subnav,
+    #inventory-subnav {
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -205,13 +208,20 @@
       padding-left: 9px;
       border-left: var(--border-color);
     }
-    #finance-subnav.hidden { display: none !important; }
-    #finance-subnav [data-finance-subview] {
+    #finance-subnav.hidden,
+    #inventory-subnav.hidden { display: none !important; }
+    #finance-subnav [data-finance-subview],
+    #inventory-subnav [data-inventory-subview] {
       min-height: 36px;
       padding: 8px 10px;
       color: var(--text-muted);
       font-size: 11px;
       font-weight: 600;
+    }
+    #inventory-subnav [data-inventory-subview].bg-blue-600 {
+      border-color: var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-main);
     }
     .sidebar-footer {
       display: flex;
@@ -486,7 +496,8 @@
         padding: 10px 14px;
         font-size: 13px;
       }
-      #finance-subnav {
+      #finance-subnav,
+      #inventory-subnav {
         display: flex;
         flex-direction: column;
         gap: 4px;
@@ -495,10 +506,12 @@
         border-left: 2px solid var(--border-color);
         width: calc(100% - 14px);
       }
-      #finance-subnav.hidden {
+      #finance-subnav.hidden,
+      #inventory-subnav.hidden {
         display: none !important;
       }
-      #finance-subnav [data-finance-subview] {
+      #finance-subnav [data-finance-subview],
+      #inventory-subnav [data-inventory-subview] {
         width: 100%;
         min-height: 38px;
         white-space: normal;
@@ -647,6 +660,10 @@
               <span class="text-base">📋</span>
               <span>Inventario General</span>
             </button>
+            <div id="inventory-subnav" class="hidden ml-5 border-l border-slate-700 pl-2 space-y-1">
+              <button data-inventory-subview="parts" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Lista de piezas</button>
+              <button data-inventory-subview="records" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-300">Registros</button>
+            </div>
             </div>
             <div class="sidebar-footer">
               <div class="sidebar-footer-title">Soporte y cuenta</div>
@@ -1954,6 +1971,7 @@
 
     <!-- ================= 5. VISTA: INVENTARIO GENERAL ================= -->
     <section id="view-inventory" class="hidden space-y-4">
+      <div id="inventory-subview-parts" class="space-y-4">
       <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="text-lg font-black text-slate-900">Catálogo Maestro de Autopartes</h2>
@@ -2005,24 +2023,6 @@
             <span>📸</span>
             <span>+ Registrar con OCR local</span>
           </button>
-          <!-- Botón Exportar Excel / CSV -->
-          <button 
-            id="excel-export-btn"
-            class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Descargar copia en Excel / CSV"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            <span>Exportar Excel</span>
-          </button>
-          <!-- Botón Importar Excel Delta -->
-          <label 
-            class="px-3.5 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Importar Excel con detección Delta (solo cambios)"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l4-4m0 0l4 4m-4-4v12"/></svg>
-            <span>Importar Excel</span>
-            <input type="file" id="excel-file-input" accept=".csv, .xlsx, .xls" class="hidden"/>
-          </label>
         </div>
         <!-- Botones contextuales paso 3 (tabla de piezas): ocultos hasta seleccionar vehículo -->
         <div id="inv-parts-action-btns" class="hidden flex flex-wrap items-center gap-2">
@@ -2048,10 +2048,10 @@
             id="ai-variants-updater-btn"
             onclick="window.aiPriceUpdaterManager.openVariantsModal()"
             class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Etapa 2: Consultar Variantes Técnicas OEM con IA y guardar exclusivamente en Observación"
+            title="Consultar variantes técnicas OEM; función temporalmente desactivada"
           >
             <span>🔍</span>
-            <span>Consultar Variantes con IA</span>
+            <span>Consultar variantes</span>
           </button>
         </div>
       </div>
@@ -2118,6 +2118,45 @@
           </div>
         </div>
       </section>
+      </div>
+
+      <div id="inventory-subview-records" class="hidden space-y-4">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <h2 class="text-lg font-black text-slate-900">Registros</h2>
+          <p class="text-xs text-slate-500 mt-1">Descarga el formato vacío y sube el despiece inventariado de un vehículo nuevo.</p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <article class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-black text-slate-900">Formato de Registro</h3>
+              <p class="text-xs text-slate-500 mt-1">Plantilla Excel vacía con los encabezados requeridos para capturar las piezas.</p>
+            </div>
+            <button
+              id="excel-export-btn"
+              type="button"
+              class="w-full px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
+              title="Descargar plantilla vacía para un nuevo registro"
+            >
+              <span>📄</span>
+              <span>Formato de Registro</span>
+            </button>
+          </article>
+          <article class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-black text-slate-900">Nuevo Registro</h3>
+              <p class="text-xs text-slate-500 mt-1">Sube el archivo con el despiece del vehículo. Repite modelo y año en cada pieza; el ID se asigna automáticamente.</p>
+            </div>
+            <label
+              class="w-full px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
+              title="Subir el inventario de un vehículo nuevo"
+            >
+              <span>⬆️</span>
+              <span>Nuevo Registro</span>
+              <input type="file" id="excel-file-input" accept=".csv, .xlsx, .xls" class="hidden"/>
+            </label>
+          </article>
+        </div>
+      </div>
     </section>
 
     <!-- ================= 6. VISTA: CONFIGURACIÓN ================= -->
@@ -2271,7 +2310,7 @@
                 title="Etapa 2: Consultar con IA únicamente las variantes técnicas para las piezas marcadas (guarda exclusivamente en Observación/Falla)"
               >
                 <span>🔍</span>
-                <span>Consultar Variantes con IA</span>
+                <span>Consultar variantes</span>
               </button>
               <label class="hidden" style="display:none" title="Consulta de variantes con IA desactivada durante el punto 1">
                 <input type="checkbox" id="ai-price-variants-web-chk" class="w-3.5 h-3.5 text-purple-600 rounded border-slate-400 cursor-pointer" />
@@ -10843,54 +10882,37 @@ class ExcelSyncManager {
     const exportBtn = document.getElementById("excel-export-btn");
     if (exportBtn) {
       exportBtn.addEventListener("click", () => {
-        this.exportToCSV();
+        this.downloadRegistrationTemplate();
       });
     }
   }
 
-  // --- EXPORTAR A CSV (Con BOM UTF-8 y codificación exacta) ---
-  exportToCSV() {
-    const parts = window.yonkeDB.getParts();
-    if (!parts || parts.length === 0) {
-      alert("No hay piezas en inventario para exportar.");
-      return;
-    }
+  downloadRegistrationTemplate() {
+    try {
+      if (typeof XLSX === "undefined" || !XLSX.utils || typeof XLSX.utils.aoa_to_sheet !== "function") {
+        throw new Error("La librería SheetJS (XLSX) no está cargada.");
+      }
 
-    const headers = [
-      "MODELO", "AÑO", "PIEZA", "FECHA DE VENTA", "OBSERVACION",
-      "ESTADO", "PRECIO (BASE)", "PRECIO (MINIMO)", "CANTIDAD", "VENTA FINAL", "COSTO MERCANCIA UNITARIO", "COMPATIBILIDAD (OTROS)"
-    ];
-
-    let csvContent = "\uFEFF" + headers.join(",") + "\n";
-
-    parts.forEach(p => {
-      const row = [
-        `"${(p.vehiculo_origen || '').replace(/"/g, '""')}"`,
-        `"${(p.anio || '').replace(/"/g, '""')}"`,
-        `"${(p.pieza || '').replace(/"/g, '""')}"`,
-        `"${p.fecha_venta || ''}"`,
-        `"${(p.observacion || '').replace(/"/g, '""')}"`,
-        `"${p.estado || ''}"`,
-        p.precio_base || 0,
-        p.precio_minimo || 0,
-        p.cantidad !== undefined ? p.cantidad : 1,
-        p.venta_final || '',
-        p.costo_mercancia_unitario ?? '',
-        `"${(p.compatibilidad || '').replace(/"/g, '""')}"`
+      const headers = [
+        "MODELO", "AÑO", "PIEZA", "FECHA DE VENTA", "OBSERVACION",
+        "ESTADO", "PRECIO (BASE)", "PRECIO (MINIMO)", "CANTIDAD", "VENTA FINAL",
+        "COSTO MERCANCIA UNITARIO", "COMPATIBILIDAD (OTROS)"
       ];
-      csvContent += row.join(",") + "\n";
-    });
+      const worksheet = XLSX.utils.aoa_to_sheet([headers]);
+      worksheet["!cols"] = headers.map(header => ({
+        wch: Math.min(Math.max(header.length + 2, 14), 34)
+      }));
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Inventario");
 
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    const today = new Date().toISOString().split("T")[0];
-    link.setAttribute("href", url);
-    link.setAttribute("download", `Inventario_Yonke_${today}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      XLSX.writeFile(workbook, "Formato_Registro_Yonke.xlsx", {
+        bookType: "xlsx",
+        compression: true
+      });
+    } catch (error) {
+      console.error("Error generando formato de registro:", error);
+      alert("Error al generar formato de registro: " + (error.message || error));
+    }
   }
 
   // --- UTILIDADES DE LIMPIEZA Y FORMATEO ---
@@ -11192,23 +11214,14 @@ class ExcelSyncManager {
 
       this.showProgress(`Leyendo ${validSheets.length} hojas de inventario...`, 15);
 
-      // Limpiar preventivamente cualquier fila de resumen residual previa en la base de datos local
-      if (window.yonkeDB && Array.isArray(window.yonkeDB.parts)) {
-        window.yonkeDB.parts = window.yonkeDB.parts.filter(p => {
-          if (!p || !p.pieza) return false;
-          const c = String(p.pieza).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[:*#\-]/g, " ").trim();
-          const bad = ["RETORNO DE INVERSION", "GANANCIA", "COSTO", "COSTO TOTAL", "TOTAL", "TOTAL GENERAL", "SUBTOTAL", "UTILIDAD", "MARGEN", "ROI", "RESUMEN"];
-          return !bad.some(k => c === k || c.startsWith(k + " ") || c.endsWith(" " + k));
-        });
-      }
-
       // Estructura de indexación de piezas existentes para sincronización inteligente (sin traslapes)
       const existingParts = window.yonkeDB.getParts();
       const partsMapById = new Map();
       const partsMapByKey = new Map();
 
       existingParts.forEach(p => {
-        if (p.id) partsMapById.set(p.id, p);
+        const existingId = this.cleanString(p.id);
+        if (existingId) partsMapById.set(existingId, p);
         const key = `${this.normalizeKey(p.vehiculo_origen)}:::${this.normalizeKey(p.pieza)}`;
         if (!partsMapByKey.has(key)) {
           partsMapByKey.set(key, []);
@@ -11220,6 +11233,8 @@ class ExcelSyncManager {
       let itemsModificados = 0;
       let itemsOmitidos = 0;
       let totalFilasProcesadas = 0;
+      let validInventorySheets = 0;
+      let legacyRowsCleaned = false;
 
       // Iterar hoja por hoja de manera independiente (evita traslapes entre pestañas)
       for (let sIdx = 0; sIdx < validSheets.length; sIdx++) {
@@ -11291,6 +11306,7 @@ class ExcelSyncManager {
           console.warn(`No se encontró columna de piezas válida en la hoja "${sheetName}". Se omite.`);
           continue;
         }
+        validInventorySheets++;
 
         // Contexto de vehículo específico para ESTA hoja (no se filtra entre hojas)
         let currentVehicleInSheet = "";
@@ -11307,6 +11323,18 @@ class ExcelSyncManager {
 
           const pieza = this.cleanString(cols[colIdx.pieza]);
           if (!pieza) continue;
+
+          if (!legacyRowsCleaned) {
+            if (window.yonkeDB && Array.isArray(window.yonkeDB.parts)) {
+              window.yonkeDB.parts = window.yonkeDB.parts.filter(p => {
+                if (!p || !p.pieza) return false;
+                const c = String(p.pieza).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[:*#\-]/g, " ").trim();
+                const bad = ["RETORNO DE INVERSION", "GANANCIA", "COSTO", "COSTO TOTAL", "TOTAL", "TOTAL GENERAL", "SUBTOTAL", "UTILIDAD", "MARGEN", "ROI", "RESUMEN"];
+                return !bad.some(k => c === k || c.startsWith(k + " ") || c.endsWith(" " + k));
+              });
+            }
+            legacyRowsCleaned = true;
+          }
 
           // Obtener modelo respetando caracteres especiales (ñ, acentos)
           const cellModelo = colIdx.modelo !== -1 ? this.cleanString(cols[colIdx.modelo]) : "";
@@ -11417,6 +11445,10 @@ class ExcelSyncManager {
             }
           }
         }
+      }
+
+      if (validInventorySheets === 0) {
+        throw new Error("No se encontró una hoja con encabezados de inventario. Verifica que incluya una columna PIEZA, PRODUCTO o DESCRIPCION.");
       }
 
       this.showProgress("Guardando cambios y actualizando vistas...", 95);
@@ -14068,12 +14100,11 @@ class AppManager {
         e.stopPropagation();
         const subnav = document.getElementById("finance-subnav");
         const arrow = document.getElementById("finance-menu-arrow");
-        const isNowVisible = subnav?.classList.toggle("hidden") === false;
-        // classList.toggle returns true if class was ADDED (i.e. now hidden)
-        // So we invert: if toggle returned true the class is hidden, if false it's visible
-        const isVisible = !(subnav?.classList.contains("hidden"));
+        subnav?.classList.toggle("hidden");
+        const isVisible = Boolean(subnav && !subnav.classList.contains("hidden"));
         if (arrow) arrow.textContent = isVisible ? "▾" : "▸";
-        this.switchView("finances");
+        financeMenuButton.classList.toggle("bg-blue-600", isVisible);
+        financeMenuButton.classList.toggle("text-white", isVisible);
       });
     }
 
@@ -14083,6 +14114,13 @@ class AppManager {
         const panel = document.getElementById(`finance-subview-${btn.getAttribute("data-finance-subview")}`);
         if (panel) panel.classList.remove("hidden");
         this.closeMobileMenu();
+      });
+    });
+
+    document.querySelectorAll("[data-inventory-subview]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.switchView("inventory");
+        this.switchInventorySubview(btn.getAttribute("data-inventory-subview"));
       });
     });
 
@@ -14101,10 +14139,31 @@ class AppManager {
     });
   }
 
+  switchInventorySubview(subview) {
+    const activePanel = document.getElementById(`inventory-subview-${subview}`);
+    if (!activePanel) {
+      console.error("Subvista de inventario no reconocida:", subview);
+      return;
+    }
+
+    document.querySelectorAll("[id^='inventory-subview-']").forEach(panel => {
+      panel.classList.toggle("hidden", panel !== activePanel);
+    });
+    document.querySelectorAll("[data-inventory-subview]").forEach(btn => {
+      const isActive = btn.getAttribute("data-inventory-subview") === subview;
+      btn.classList.toggle("bg-blue-600", isActive);
+      btn.classList.toggle("text-white", isActive);
+      btn.classList.toggle("font-bold", isActive);
+      btn.classList.toggle("text-slate-300", !isActive);
+    });
+  }
+
   switchView(viewName) {
     this.closeMobileMenu();
     this.currentView = viewName;
     document.querySelectorAll("[id^='finance-subview-']").forEach(panel => panel.classList.add("hidden"));
+    document.querySelectorAll("[id^='inventory-subview-']").forEach(panel => panel.classList.add("hidden"));
+    document.getElementById("inventory-subnav")?.classList.toggle("hidden", viewName !== "inventory");
 
     // Ocultar todas las secciones
     const views = ["sales", "dashboard", "finances", "valuator", "inventory", "settings"];
@@ -14116,6 +14175,7 @@ class AppManager {
     // Mostrar sección activa
     const targetEl = document.getElementById(`view-${viewName}`);
     if (targetEl) targetEl.classList.remove("hidden");
+    if (viewName === "inventory") this.switchInventorySubview("parts");
 
     // Actualizar estilos activos de navegación
     const navButtons = document.querySelectorAll("[data-nav-view]");
