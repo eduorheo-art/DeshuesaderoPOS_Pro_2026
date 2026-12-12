@@ -25,6 +25,13 @@
       document.head.appendChild(mfLink);
     }
   </script>
+  <script>
+    if (location.protocol !== "file:" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./service-worker.js").catch((error) => {
+        console.error("No se pudo registrar el service worker de YonkePOS:", error);
+      });
+    }
+  </script>
   <link rel="icon" type="image/jpeg" href="icon-192.jpg">
   <link rel="apple-touch-icon" sizes="192x192" href="apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -1721,7 +1728,7 @@
 
         <div class="mt-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div class="md:col-span-4">
-            <label for="valuator-vin-input" class="block text-xs font-bold text-slate-700 mb-1">VIN (decodificación NHTSA vPIC)</label>
+            <label for="valuator-vin-input" class="block text-xs font-bold text-slate-700 mb-1">VIN (se incluye en la consulta enviada a Gemini)</label>
             <input
               type="text"
               id="valuator-vin-input"
@@ -1732,19 +1739,44 @@
             />
           </div>
           <div class="md:col-span-3">
-            <button type="button" id="valuator-decode-vin-btn" class="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
-              Decodificar VIN sin IA
+            <button type="button" id="valuator-gemini-share-btn" class="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
+              Buscar datos OEM con Gemini
             </button>
           </div>
-          <p id="valuator-vin-decode-status" class="md:col-span-5 text-xs text-slate-600"></p>
+          <p id="valuator-gemini-status" class="md:col-span-5 text-xs text-slate-600">No usa la API ni cuota de Supabase. Al compartir, el VIN y los datos del vehículo se enviarán a Gemini.</p>
           <div class="md:col-span-12">
-            <label for="valuator-nhtsa-details-input" class="block text-xs font-bold text-slate-700 mb-1">Transmisión / tracción / carrocería (datos NHTSA editables)</label>
-            <input
-              type="text"
-              id="valuator-nhtsa-details-input"
-              placeholder="Se completará al decodificar un VIN; puedes editarlo"
-              class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label for="valuator-gemini-prompt" class="block text-xs font-bold text-slate-700 mb-1">Prompt para Gemini</label>
+            <textarea id="valuator-gemini-prompt" rows="5" readonly class="hidden w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"></textarea>
+          </div>
+          <div class="md:col-span-12">
+            <label for="valuator-gemini-response" class="block text-xs font-bold text-slate-700 mb-1">Respuesta de Gemini (JSON compartido o pegado)</label>
+            <textarea id="valuator-gemini-response" rows="6" placeholder="Comparte la respuesta de Gemini con YonkePOS o pega aquí el JSON solicitado." class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+          </div>
+          <div class="md:col-span-6">
+            <label for="valuator-gemini-file" class="block text-xs font-bold text-slate-700 mb-1">O importa un archivo JSON/TXT</label>
+            <input id="valuator-gemini-file" type="file" accept=".json,.txt,application/json,text/plain" class="w-full text-xs text-slate-700" />
+          </div>
+          <div class="md:col-span-6 flex items-end">
+            <button type="button" id="valuator-gemini-review-btn" class="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
+              Revisar respuesta y fuente
+            </button>
+          </div>
+          <div id="valuator-gemini-preview" class="hidden md:col-span-12 rounded-xl border border-slate-200 bg-white p-3">
+            <p class="text-xs font-bold text-slate-800">Fuente declarada por Gemini (abre el enlace para revisarla):</p>
+            <a id="valuator-gemini-source-link" class="hidden mt-1 block break-all text-xs text-blue-700 underline" target="_blank" rel="noopener noreferrer"></a>
+            <pre id="valuator-gemini-preview-text" class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700"></pre>
+            <label for="valuator-gemini-reject-reason" class="mt-3 block text-xs font-bold text-slate-700">Motivo para pedir otra búsqueda (opcional)</label>
+            <input id="valuator-gemini-reject-reason" type="text" placeholder="Ej.: el dominio no es del fabricante o no corresponde a México" class="mt-1 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
+            <label for="valuator-source-details-input" class="mt-3 block text-xs font-bold text-slate-700">Fuente y evidencia que se guardará con el vehículo</label>
+            <textarea id="valuator-source-details-input" rows="3" readonly class="mt-1 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700"></textarea>
+            <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+              <button type="button" id="valuator-gemini-retry-btn" class="py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
+                Fuente incorrecta: pedir otra búsqueda
+              </button>
+              <button type="button" id="valuator-gemini-apply-btn" class="py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer" disabled>
+                Aplicar datos revisados
+              </button>
+            </div>
           </div>
         </div>
 
@@ -3602,7 +3634,6 @@ window.callOemCatalogSearch = async payload => {
   return response.json();
 };
 window.searchOemCatalogs = query => window.callOemCatalogSearch(query);
-window.decodeVehicleVin = vin => window.callOemCatalogSearch({ action: "decode_vin", vin });
 window.findOwnOemCatalogEntry = ({ vehicle = "", year = "", part = "", excludeId = "" } = {}) => {
   const db = window.yonkeDB;
   const ownerId = String(db?.ownerId || "");
@@ -8334,7 +8365,8 @@ class VehicleValuatorManager {
     this.anio = "2006";
     this.motor = "4.0L V6";
     this.vin = "";
-    this.nhtsaDetails = "";
+    this.vehicleSourceDetails = "";
+    this.geminiCandidate = null;
     this.fallas = "";
     this.currentModelName = "Ford Explorer 2006 4.0L V6";
     this.vehicleColor = "Por verificar";
@@ -8381,10 +8413,27 @@ class VehicleValuatorManager {
       });
     }
 
-    const decodeVinBtn = document.getElementById("valuator-decode-vin-btn");
-    if (decodeVinBtn) {
-      decodeVinBtn.addEventListener("click", () => this.decodeVinWithNhtsa());
+    const geminiShareBtn = document.getElementById("valuator-gemini-share-btn");
+    if (geminiShareBtn) geminiShareBtn.addEventListener("click", () => this.startGeminiOemLookup());
+
+    const geminiReviewBtn = document.getElementById("valuator-gemini-review-btn");
+    if (geminiReviewBtn) geminiReviewBtn.addEventListener("click", () => this.reviewGeminiOemResponse());
+
+    const geminiRetryBtn = document.getElementById("valuator-gemini-retry-btn");
+    if (geminiRetryBtn) geminiRetryBtn.addEventListener("click", () => this.retryGeminiOemLookup());
+
+    const geminiApplyBtn = document.getElementById("valuator-gemini-apply-btn");
+    if (geminiApplyBtn) geminiApplyBtn.addEventListener("click", () => this.applyGeminiOemResponse());
+
+    const geminiFileInput = document.getElementById("valuator-gemini-file");
+    if (geminiFileInput) {
+      geminiFileInput.addEventListener("change", (event) => this.loadGeminiOemFile(event));
     }
+
+    this.loadSharedGeminiResponse().catch((error) => {
+      console.error("No se pudo recibir la respuesta compartida de Gemini:", error);
+      this.setGeminiStatus(`No se pudo recibir el contenido compartido: ${error.message || error}`);
+    });
 
     const aiScanBtn = document.getElementById("valuator-ai-scan-btn");
     if (aiScanBtn) {
@@ -8418,14 +8467,14 @@ class VehicleValuatorManager {
     const fallasEl = document.getElementById("valuator-fallas-input");
     const colorEl = document.getElementById("valuator-color-input");
     const vinEl = document.getElementById("valuator-vin-input");
-    const nhtsaDetailsEl = document.getElementById("valuator-nhtsa-details-input");
+    const sourceDetailsEl = document.getElementById("valuator-source-details-input");
 
     this.marca = (marcaEl && marcaEl.value.trim()) || "Ford";
     this.vehiculo = (vehiculoEl && vehiculoEl.value.trim()) || "Explorer";
     this.anio = (anioEl && anioEl.value.trim()) || "2006";
     this.motor = (motorEl && motorEl.value.trim()) || "4.0L V6";
     this.vin = (vinEl && vinEl.value.trim().toUpperCase()) || "";
-    this.nhtsaDetails = (nhtsaDetailsEl && nhtsaDetailsEl.value.trim()) || "";
+    this.vehicleSourceDetails = (sourceDetailsEl && sourceDetailsEl.value.trim()) || "";
     this.fallas = (fallasEl && fallasEl.value.trim()) || "";
     if (colorEl && colorEl.value.trim()) {
       this.vehicleColor = colorEl.value.trim();
@@ -8440,76 +8489,308 @@ class VehicleValuatorManager {
     }
   }
 
-  async decodeVinWithNhtsa() {
-    const vinInput = document.getElementById("valuator-vin-input");
-    const statusEl = document.getElementById("valuator-vin-decode-status");
-    const button = document.getElementById("valuator-decode-vin-btn");
-    const vin = String(vinInput?.value || "").replace(/[\s-]/g, "").toUpperCase();
+  setGeminiStatus(message) {
+    const statusEl = document.getElementById("valuator-gemini-status");
+    if (statusEl) statusEl.textContent = message;
+  }
+
+  createGeminiRequestId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  getPendingGeminiRequest() {
+    const raw = window.localStorage.getItem("yonke_gemini_oem_request");
+    return raw ? JSON.parse(raw) : null;
+  }
+
+  buildGeminiOemPrompt(request, rejectedSource = "", rejectionReason = "") {
+    const vehicle = [
+      `Marca ingresada: ${request.make || "no indicada"}`,
+      `Modelo ingresado: ${request.model || "no indicado"}`,
+      `Año ingresado: ${request.year || "no indicado"}`,
+      `Motor ingresado: ${request.engine || "no indicado"}`,
+      `VIN: ${request.vin}`
+    ].join("\n");
+    const retry = rejectedSource || rejectionReason
+      ? `\nLa respuesta o fuente anterior fue rechazada como no oficial, incompleta o incorrecta: ${rejectedSource || "no se proporcionó un enlace verificable"}\nMotivo: ${rejectionReason || "El dominio/documento no acredita ser fuente oficial del fabricante para México."}\nNo vuelvas a usar ni citar esa URL. Haz una búsqueda nueva y más estricta.`
+      : "";
+
+    return `Busca información técnica de fábrica para el mercado de México. Usa la búsqueda web disponible en esta conversación y prioriza manuales, fichas técnicas o catálogos publicados por el fabricante o su sitio/importador oficial mexicano. No uses NHTSA, foros, marketplaces, blogs ni repositorios de manuales de terceros como fuente de especificaciones.
+
+Vehículo solicitado:
+${vehicle}
+ID de solicitud: ${request.requestId}
+${retry}
+
+Reglas:
+- No inventes ni infieras datos que el documento no confirme.
+- Determina si el documento aplica al mercado mexicano, año/modelo y, cuando el documento lo permita, al VIN/versión indicada.
+- Para cada campo devuelto incluye página/sección y una cita textual breve que lo respalde.
+- El enlace debe abrir el documento o página fuente, no una página de resultados.
+- Si no encuentras fuente oficial suficiente, responde status "not_found" y deja los valores como null. No sustituyas por una fuente no oficial.
+- Devuelve únicamente JSON válido, sin bloques Markdown, con esta estructura exacta:
+{
+  "request_id": "${request.requestId}",
+  "vin": "${request.vin}",
+  "market": "Mexico",
+  "status": "found | partial | not_found",
+  "source": { "manufacturer": null, "title": null, "url": null },
+  "fields": {
+    "make": { "value": null, "page": null, "quote": null },
+    "model": { "value": null, "page": null, "quote": null },
+    "year": { "value": null, "page": null, "quote": null },
+    "engine": { "value": null, "page": null, "quote": null },
+    "details": { "value": null, "page": null, "quote": null }
+  },
+  "notes": ""
+}`;
+  }
+
+  async shareGeminiOemPrompt(request, rejectedSource = "", rejectionReason = "") {
+    const prompt = this.buildGeminiOemPrompt(request, rejectedSource, rejectionReason);
+    const promptEl = document.getElementById("valuator-gemini-prompt");
+    if (promptEl) {
+      promptEl.value = prompt;
+      promptEl.classList.remove("hidden");
+    }
+
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Consulta OEM de YonkePOS", text: prompt });
+        this.setGeminiStatus("Prompt compartido. Elige Gemini; cuando responda, comparte su respuesta con YonkePOS.");
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") {
+          this.setGeminiStatus("Se canceló el menú Compartir. El prompt permanece visible para copiarlo manualmente.");
+          return;
+        }
+        console.error("No se pudo abrir el menú Compartir:", error);
+      }
+    }
+
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("El portapapeles no está disponible en este navegador.");
+      await navigator.clipboard.writeText(prompt);
+      this.setGeminiStatus("Prompt copiado. Abre Gemini, pégalo y comparte la respuesta de vuelta con YonkePOS.");
+    } catch (error) {
+      console.error("No se pudo compartir ni copiar el prompt de Gemini:", error);
+      this.setGeminiStatus(`No se pudo copiar automáticamente. Selecciona y copia el prompt visible: ${error.message || error}`);
+    }
+  }
+
+  async startGeminiOemLookup() {
+    const vin = String(document.getElementById("valuator-vin-input")?.value || "").replace(/[\s-]/g, "").toUpperCase();
     if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
-      if (statusEl) statusEl.textContent = "Ingresa un VIN válido de 17 caracteres (sin I, O ni Q).";
-      vinInput?.focus();
+      this.setGeminiStatus("Ingresa un VIN válido de 17 caracteres para crear una consulta vinculada al vehículo.");
+      document.getElementById("valuator-vin-input")?.focus();
       return;
     }
 
-    if (vinInput) vinInput.value = vin;
-    if (button) {
-      button.disabled = true;
-      button.classList.add("opacity-50", "cursor-not-allowed");
-    }
-    if (statusEl) statusEl.textContent = "Consultando NHTSA vPIC; no se usa IA...";
-
+    const request = {
+      requestId: this.createGeminiRequestId(),
+      vin,
+      make: document.getElementById("valuator-marca-input")?.value.trim() || "",
+      model: document.getElementById("valuator-vehiculo-input")?.value.trim() || "",
+      year: document.getElementById("valuator-anio-input")?.value.trim() || "",
+      engine: document.getElementById("valuator-motor-input")?.value.trim() || ""
+    };
     try {
-      const result = await window.decodeVehicleVin(vin);
-      const vehicle = result?.vehicle || {};
-      if (!vehicle.make && !vehicle.model && !vehicle.modelYear) {
-        throw new Error("NHTSA no devolvió marca, modelo ni año para este VIN.");
-      }
-
-      const setField = (id, value) => {
-        const field = document.getElementById(id);
-        if (field && value) field.value = value;
-      };
-      setField("valuator-marca-input", vehicle.make);
-      setField("valuator-vehiculo-input", vehicle.model);
-      setField("valuator-anio-input", vehicle.modelYear);
-
-      const displacement = Number(vehicle.displacementL);
-      const displacementLabel = vehicle.displacementL && Number.isFinite(displacement)
-        ? `${displacement.toFixed(1)}L`
-        : "";
-      const engine = [
-        displacementLabel,
-        vehicle.cylinders ? `${vehicle.cylinders} cilindros` : "",
-        vehicle.engineModel || ""
-      ].filter(Boolean).join(" ");
-      setField("valuator-motor-input", engine);
-
-      const extraDetails = [
-        ["Transmisión", vehicle.transmission],
-        ["Tracción", vehicle.driveType],
-        ["Carrocería", vehicle.bodyClass],
-        ["Versión", vehicle.trim],
-        ["Serie", vehicle.series],
-        ["Combustible", vehicle.fuelType]
-      ].filter(([, value]) => value).map(([label, value]) => `${label}: ${value}`).join(" · ");
-      setField("valuator-nhtsa-details-input", extraDetails);
-      this.readFormInputs();
-
-      if (statusEl) {
-        const apiWarning = result.errorCode && result.errorCode !== "0"
-          ? ` Aviso NHTSA: ${result.errorText || `código ${result.errorCode}`}.`
-          : "";
-        statusEl.textContent = `Datos de NHTSA vPIC cargados en campos editables: ${[vehicle.make, vehicle.model, vehicle.modelYear].filter(Boolean).join(" ")}. Confirma los datos antes de continuar.${apiWarning}`;
-      }
+      window.localStorage.setItem("yonke_gemini_oem_request", JSON.stringify(request));
     } catch (error) {
-      console.error("No se pudo decodificar el VIN con NHTSA vPIC:", error);
-      if (statusEl) statusEl.textContent = `No se completó la decodificación: ${error.message || error}`;
-    } finally {
-      if (button) {
-        button.disabled = false;
-        button.classList.remove("opacity-50", "cursor-not-allowed");
-      }
+      this.setGeminiStatus(`No se pudo guardar temporalmente la solicitud para validar la respuesta: ${error.message || error}`);
+      return;
     }
+    this.geminiCandidate = null;
+    await this.shareGeminiOemPrompt(request);
+  }
+
+  async retryGeminiOemLookup() {
+    let response;
+    let request;
+    try {
+      response = this.parseGeminiJson();
+      request = this.getPendingGeminiRequest();
+    } catch (error) {
+      this.setGeminiStatus(`No se puede preparar otra búsqueda: ${error.message || error}`);
+      return;
+    }
+    if (!request || response.request_id !== request.requestId || String(response.vin || "").replace(/[\s-]/g, "").toUpperCase() !== request.vin) {
+      this.setGeminiStatus("La respuesta no corresponde a la solicitud pendiente. Inicia una nueva consulta con Gemini.");
+      return;
+    }
+    const rejectedSource = String(response.source?.url || "");
+    const reason = document.getElementById("valuator-gemini-reject-reason")?.value.trim() || "El enlace no parece pertenecer al fabricante o no corresponde a México.";
+    await this.shareGeminiOemPrompt(request, rejectedSource, reason);
+  }
+
+  parseGeminiJson() {
+    const responseEl = document.getElementById("valuator-gemini-response");
+    const raw = String(responseEl?.value || "").trim();
+    if (!raw) throw new Error("Comparte, importa o pega primero la respuesta JSON de Gemini.");
+    const jsonText = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    try {
+      return JSON.parse(jsonText);
+    } catch (error) {
+      throw new Error("La respuesta no es JSON válido. Pide a Gemini que la reenvíe con el formato JSON indicado.");
+    }
+  }
+
+  reviewGeminiOemResponse() {
+    const previewEl = document.getElementById("valuator-gemini-preview");
+    const previewTextEl = document.getElementById("valuator-gemini-preview-text");
+    const sourceLink = document.getElementById("valuator-gemini-source-link");
+    const applyButton = document.getElementById("valuator-gemini-apply-btn");
+    const retryButton = document.getElementById("valuator-gemini-retry-btn");
+    try {
+      const response = this.parseGeminiJson();
+      const request = this.getPendingGeminiRequest();
+      if (!request) throw new Error("No hay una solicitud pendiente. Genera primero el prompt desde el VIN.");
+      if (response.request_id !== request.requestId) throw new Error("El ID de solicitud no coincide; esta respuesta es de otra búsqueda.");
+      if (String(response.vin || "").replace(/[\s-]/g, "").toUpperCase() !== request.vin) throw new Error("El VIN devuelto no coincide con el VIN consultado.");
+      if (String(response.market || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() !== "mexico") {
+        throw new Error("Gemini no confirmó que los datos correspondan al mercado mexicano.");
+      }
+
+      const source = response.source || {};
+      let sourceUrl = null;
+      if (source.url) {
+        try {
+          sourceUrl = new URL(source.url);
+          if (!["https:", "http:"].includes(sourceUrl.protocol)) sourceUrl = null;
+        } catch (error) {
+          sourceUrl = null;
+        }
+      }
+      if (sourceUrl) {
+        sourceLink.href = sourceUrl.href;
+        sourceLink.textContent = `${source.title || sourceUrl.hostname} — ${sourceUrl.href}`;
+        sourceLink.classList.remove("hidden");
+      } else {
+        sourceLink.removeAttribute("href");
+        sourceLink.textContent = "Gemini no devolvió un enlace web válido.";
+        sourceLink.classList.remove("hidden");
+      }
+
+      const fields = response.fields || {};
+      const fieldLabels = { make: "Marca", model: "Modelo", year: "Año", engine: "Motor", details: "Otros datos" };
+      const evidence = Object.keys(fieldLabels).map((key) => {
+        const field = fields[key] || {};
+        if (field.value === null || field.value === undefined || String(field.value).trim() === "") return "";
+        return `${fieldLabels[key]}: ${field.value}\nPágina/sección: ${field.page || "sin indicar"}\nCita: ${field.quote || "sin indicar"}`;
+      }).filter(Boolean);
+      const evidenceBackedFields = Object.keys(fieldLabels).filter((key) => {
+        const field = fields[key] || {};
+        return field.value !== null && field.value !== undefined &&
+          String(field.value).trim() !== "" && String(field.page || "").trim() && String(field.quote || "").trim();
+      });
+
+      this.geminiCandidate = { request, response, fields, source, sourceUrl: sourceUrl?.href || "" };
+      previewTextEl.textContent = [
+        `Estado informado por Gemini: ${response.status || "no indicado"}`,
+        `Fabricante/documento: ${source.manufacturer || "no indicado"} / ${source.title || "sin título"}`,
+        ...evidence,
+        response.notes ? `Notas: ${response.notes}` : ""
+      ].filter(Boolean).join("\n\n");
+      previewEl.classList.remove("hidden");
+      const canApply = ["found", "partial"].includes(String(response.status || "").toLowerCase()) &&
+        sourceUrl?.protocol === "https:" &&
+        Boolean(source.manufacturer && source.title) &&
+        evidenceBackedFields.length > 0;
+      applyButton.disabled = !canApply;
+      retryButton.disabled = false;
+      this.setGeminiStatus(canApply
+        ? "Respuesta vinculada al VIN. Abre y revisa el documento; luego aplica los datos o solicita una búsqueda distinta."
+        : "La respuesta queda visible, pero no se aplicará: falta una fuente HTTPS o evidencia por campo. Puedes solicitar otra búsqueda.");
+    } catch (error) {
+      this.geminiCandidate = null;
+      previewEl.classList.remove("hidden");
+      previewTextEl.textContent = error.message || String(error);
+      applyButton.disabled = true;
+      retryButton.disabled = true;
+      sourceLink.classList.add("hidden");
+      this.setGeminiStatus("No se pudo validar la respuesta recibida.");
+    }
+  }
+
+  applyGeminiOemResponse() {
+    const candidate = this.geminiCandidate;
+    if (!candidate) {
+      this.setGeminiStatus("Revisa primero la respuesta de Gemini.");
+      return;
+    }
+    const fields = candidate.fields;
+    const evidence = [];
+    const applyField = (key, inputId, label, validate = value => String(value).trim()) => {
+      const field = fields[key] || {};
+      if (field.value === null || field.value === undefined || String(field.value).trim() === "") return;
+      if (!field.page || !field.quote) return;
+      const value = validate(field.value);
+      if (!value) return;
+      const input = document.getElementById(inputId);
+      if (input) input.value = value;
+      evidence.push(`${label} — pág./sección ${field.page}: “${String(field.quote).slice(0, 400)}”`);
+    };
+    applyField("make", "valuator-marca-input", "Marca");
+    applyField("model", "valuator-vehiculo-input", "Modelo");
+    applyField("year", "valuator-anio-input", "Año", value => /^(19|20)\d{2}$/.test(String(value)) ? String(value) : "");
+    applyField("engine", "valuator-motor-input", "Motor");
+    applyField("details", "valuator-source-details-input", "Datos complementarios");
+    if (!evidence.length) {
+      this.setGeminiStatus("No se aplicaron datos: cada valor necesita página/sección y cita textual.");
+      return;
+    }
+
+    const sourceDetails = [
+      `${candidate.source.manufacturer} — ${candidate.source.title}`,
+      candidate.sourceUrl,
+      ...evidence
+    ].join("\n");
+    const sourceDetailsInput = document.getElementById("valuator-source-details-input");
+    if (sourceDetailsInput) sourceDetailsInput.value = sourceDetails;
+    this.readFormInputs();
+    this.calculateOffer();
+    this.setGeminiStatus("Datos con evidencia aplicados. La solicitud sigue disponible para pedir otra búsqueda si el enlace no corresponde.");
+  }
+
+  async loadGeminiOemFile(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["application/json", "text/plain"].includes(file.type) && !/\.(json|txt)$/i.test(file.name)) {
+      this.setGeminiStatus("Elige un archivo JSON o TXT.");
+      return;
+    }
+    if (file.size > 262144) {
+      this.setGeminiStatus("El archivo excede el límite de 256 KB.");
+      return;
+    }
+    try {
+      document.getElementById("valuator-gemini-response").value = await file.text();
+      this.setGeminiStatus("Archivo cargado. Revisa la respuesta y la fuente antes de aplicar datos.");
+    } catch (error) {
+      this.setGeminiStatus(`No se pudo leer el archivo: ${error.message || error}`);
+    }
+  }
+
+  async loadSharedGeminiResponse() {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("gemini_share");
+    if (!token || !/^[0-9a-f-]{32,36}$/i.test(token)) return;
+    const shareUrl = new URL(`__yonke_gemini_share__/${token}`, new URL(".", window.location.href));
+    const response = await fetch(shareUrl.href, { credentials: "same-origin" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "La respuesta compartida ya no está disponible.");
+    params.delete("gemini_share");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    if (payload.error) throw new Error(payload.error);
+    document.getElementById("valuator-gemini-response").value = payload.text || payload.url || "";
+    this.setGeminiStatus(payload.text
+      ? "Respuesta recibida desde Compartir. Revisa el JSON y la fuente antes de aplicar datos."
+      : "Gemini compartió solo un enlace. Abre la conversación, copia el JSON completo y pégalo aquí.");
   }
 
   // --- CAPTURA DE FOTOS EN LAS 5 ZONAS CLAVE ---
@@ -10575,7 +10856,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         vin: vinInput,
         foto_principal: mainPhoto,
         fotos: uniqueVehiclePhotos,
-        notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}${this.nhtsaDetails ? `. Datos NHTSA vPIC: ${this.nhtsaDetails}` : ""}`
+        notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}${this.vehicleSourceDetails ? `. Fuente de datos consultada: ${this.vehicleSourceDetails}` : ""}`
       });
       if (newVehicle?._cloudSave) cloudSaves.push(newVehicle._cloudSave);
     }
@@ -14416,10 +14697,6 @@ class AppManager {
     // 4. Mostrar vista inicial
     this.switchView("sales");
 
-    // 5. Configurar service worker si está disponible
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./service-worker.js").catch(() => {});
-    }
   }
 
   toggleMobileMenu() {
