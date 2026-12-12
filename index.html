@@ -165,6 +165,7 @@
     .sidebar-links { display: flex; flex-direction: column; gap: 5px; }
     #nav-dropdown-menu [data-nav-view],
     #nav-dropdown-menu [data-nav-finance-menu],
+    #nav-dropdown-menu [data-nav-inventory-menu],
     #finance-subnav [data-finance-subview],
     #inventory-subnav [data-inventory-subview],
     .sidebar-footer button {
@@ -182,6 +183,7 @@
     }
     #nav-dropdown-menu [data-nav-view]:hover,
     #nav-dropdown-menu [data-nav-finance-menu]:hover,
+    #nav-dropdown-menu [data-nav-inventory-menu]:hover,
     #finance-subnav [data-finance-subview]:hover,
     #inventory-subnav [data-inventory-subview]:hover,
     .sidebar-footer button:hover {
@@ -195,6 +197,11 @@
       color: var(--text-main);
     }
     #nav-dropdown-menu [data-nav-finance-menu].bg-blue-600 {
+      border: var(--border-color);
+      background: var(--bg-card);
+      color: var(--text-main);
+    }
+    #nav-dropdown-menu [data-nav-inventory-menu].bg-blue-600 {
       border: var(--border-color);
       background: var(--bg-card);
       color: var(--text-main);
@@ -486,7 +493,8 @@
         width: 100%;
       }
       #nav-dropdown-menu [data-nav-view],
-      #nav-dropdown-menu [data-nav-finance-menu] {
+      #nav-dropdown-menu [data-nav-finance-menu],
+      #nav-dropdown-menu [data-nav-inventory-menu] {
         width: 100%;
         min-height: 42px;
         white-space: normal;
@@ -654,11 +662,12 @@
               <span>Valuador In-Situ (Compras)</span>
             </button>
             <button 
-              data-nav-view="inventory" 
+              data-nav-inventory-menu
               class="w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2.5 text-slate-200 hover:bg-slate-800 hover:text-white transition cursor-pointer"
             >
               <span class="text-base">📋</span>
               <span>Inventario General</span>
+              <span class="ml-auto text-[10px] opacity-60" id="inventory-menu-arrow">▸</span>
             </button>
             <div id="inventory-subnav" class="hidden ml-5 border-l border-slate-700 pl-2 space-y-1">
               <button data-inventory-subview="parts" class="w-full text-left px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 text-white">Lista de piezas</button>
@@ -2123,19 +2132,34 @@
       <div id="inventory-subview-records" class="hidden space-y-4">
         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
           <h2 class="text-lg font-black text-slate-900">Registros</h2>
-          <p class="text-xs text-slate-500 mt-1">Descarga el formato vacío y sube el despiece inventariado de un vehículo nuevo.</p>
+          <p class="text-xs text-slate-500 mt-1">Selecciona un vehículo para exportar o importar sus piezas. Para un vehículo nuevo, usa las opciones de registro.</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <label for="excel-record-vehicle-select" class="block text-xs font-bold text-slate-700 mb-2">Vehículo para exportar o importar</label>
+          <select id="excel-record-vehicle-select" class="w-full md:max-w-xl py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Cargando vehículos...</option>
+          </select>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <article class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
             <div>
-              <h3 class="text-sm font-black text-slate-900">Formato de Registro</h3>
-              <p class="text-xs text-slate-500 mt-1">Plantilla Excel vacía con los encabezados requeridos para capturar las piezas.</p>
+              <h3 class="text-sm font-black text-slate-900">Exportar Excel</h3>
+              <p class="text-xs text-slate-500 mt-1">Descarga las piezas del vehículo seleccionado, incluyendo sus identificadores para sincronizarlas después.</p>
             </div>
+            <button
+              id="excel-vehicle-export-btn"
+              type="button"
+              class="w-full px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
+              title="Exportar las piezas del vehículo seleccionado"
+            >
+              <span>⬇️</span>
+              <span>Exportar Excel</span>
+            </button>
             <button
               id="excel-export-btn"
               type="button"
               class="w-full px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
-              title="Descargar plantilla vacía para un nuevo registro"
+              title="Descargar plantilla vacía para registrar un vehículo nuevo"
             >
               <span>📄</span>
               <span>Formato de Registro</span>
@@ -2143,8 +2167,22 @@
           </article>
           <article class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between gap-4">
             <div>
+              <h3 class="text-sm font-black text-slate-900">Importar Excel</h3>
+              <p class="text-xs text-slate-500 mt-1">Sincroniza el archivo con el vehículo seleccionado. Las filas de otros modelos o años se omitirán.</p>
+            </div>
+            <button
+              id="excel-vehicle-import-btn"
+              type="button"
+              class="w-full px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
+              title="Importar piezas al vehículo seleccionado"
+            >
+              <span>⬆️</span>
+              <span>Importar Excel</span>
+            </button>
+            <input type="file" id="excel-vehicle-file-input" accept=".csv, .xlsx, .xls" class="hidden"/>
+            <div class="border-t border-slate-100 pt-4">
               <h3 class="text-sm font-black text-slate-900">Nuevo Registro</h3>
-              <p class="text-xs text-slate-500 mt-1">Sube el archivo con el despiece del vehículo. Repite modelo y año en cada pieza; el ID se asigna automáticamente.</p>
+              <p class="text-xs text-slate-500 mt-1">Para un vehículo nuevo: descarga el formato vacío y sube el archivo con su despiece.</p>
             </div>
             <label
               class="w-full px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer"
@@ -4763,33 +4801,51 @@ class YonkeDB {
   }
 
   // --- GESTIÓN DE DEVOLUCIONES Y GARANTÍAS ---
-  processReturn({ saleId, partId, returnType, refundAmount, pieceDestination, reason }) {
+  async processReturn({ saleId, partId, returnType, refundAmount, pieceDestination, reason }) {
     const sale = this.sales.find(s => s.id === saleId);
     const part = this.getPartById(partId);
+    if (!sale) throw new Error("No se encontró la venta que se intenta devolver.");
+    if (sale.estado === "DEVUELTO") throw new Error("Esta venta ya tiene una garantía aplicada.");
+    if (!part) throw new Error("No se encontró la pieza original para actualizar el inventario.");
+    const client = window.yonkeSupabaseClient;
+    if (!client || !navigator.onLine) throw new Error("Se requiere conexión con Supabase para guardar la garantía y sincronizar el inventario.");
 
     const now = new Date();
     const dateFormatted = now.toISOString().split("T")[0];
     const timeFormatted = now.toTimeString().split(" ")[0];
+    const updatedAt = now.toISOString();
+    const updatedSale = {
+      ...sale,
+      estado: "DEVUELTO",
+      garantia_fecha: dateFormatted,
+      garantia_hora: timeFormatted,
+      garantia_motivo: reason,
+      garantia_tipo: returnType,
+      notas: (sale.notas ? sale.notas + " | " : "") + `[Garantía Aplicada]: ${reason}`,
+      updated_at: updatedAt
+    };
+    const updatedPart = part ? { ...part, updated_at: updatedAt } : null;
 
-    if (sale) {
-      sale.estado = "DEVUELTO";
-      sale.garantia_fecha = dateFormatted;
-      sale.garantia_hora = timeFormatted;
-      sale.garantia_motivo = reason;
-      sale.garantia_tipo = returnType;
-      sale.notas = (sale.notas ? sale.notas + " | " : "") + `[Garantía Aplicada]: ${reason}`;
+    if (updatedPart && pieceDestination === "scrapped") {
+      updatedPart.estado = "DAÑADA / GARANTÍA";
+      updatedPart.cantidad = 0;
+      updatedPart.observacion = (updatedPart.observacion ? updatedPart.observacion + " | " : "") + `[Garantía aplicada]: ${reason}`;
+    } else if (updatedPart && pieceDestination === "restock") {
+      updatedPart.estado = "En existencia";
+      updatedPart.cantidad = (Number(updatedPart.cantidad) || 0) + 1;
+      updatedPart.venta_final = null;
+      updatedPart.fecha_venta = null;
     }
 
-    // Si es reembolso en efectivo, descuenta automáticamente de Caja A y Caja B
+    let refundRecord = null;
     if (returnType === "refund" && refundAmount > 0) {
       const cajaARefund = Number((refundAmount * 0.80).toFixed(2));
       const cajaBRefund = Number((refundAmount * 0.20).toFixed(2));
-
-      this.sales.unshift({
-        id: "ret-" + Date.now(),
+      refundRecord = {
+        id: `ret-${saleId}`,
         pieza_id: partId,
-        pieza_nombre: (part ? part.pieza : (sale ? sale.pieza_nombre : "Pieza")) + " (DEVOLUCIÓN GARANTÍA)",
-        vehiculo_origen: part ? part.vehiculo_origen : (sale ? sale.vehiculo_origen : ""),
+        pieza_nombre: (part ? part.pieza : sale.pieza_nombre) + " (DEVOLUCIÓN GARANTÍA)",
+        vehiculo_origen: part ? part.vehiculo_origen : sale.vehiculo_origen,
         precio_base: 0,
         precio_minimo: 0,
         monto_cobrado: -refundAmount,
@@ -4798,24 +4854,35 @@ class YonkeDB {
         fecha: dateFormatted,
         hora: timeFormatted,
         tipo: "garantia",
-        notas: `Reembolso por garantía: ${reason}`
-      });
+        notas: `Reembolso por garantía: ${reason}`,
+        owner_id: sale.owner_id || this.ownerId,
+        updated_at: updatedAt
+      };
+      const { error: refundError } = await client.from("yonke_sales").upsert([refundRecord], { onConflict: "id" });
+      if (refundError) throw refundError;
     }
 
-    // Actualizar estado de la pieza física en catálogo
-    if (part) {
-      if (pieceDestination === "scrapped") {
-        part.estado = "DAÑADA / GARANTÍA";
-        part.cantidad = 0;
-        part.observacion = (part.observacion ? part.observacion + " | " : "") + `[Garantía aplicada]: ${reason}`;
-      } else if (pieceDestination === "restock") {
-        part.estado = "En existencia";
-        part.cantidad = (Number(part.cantidad) || 0) + 1;
-        part.venta_final = null;
-        part.fecha_venta = null;
-      }
+    if (updatedPart) await this.savePartToCloud(updatedPart);
+    const { data: updatedSaleRows, error: saleError } = await client.from("yonke_sales")
+      .update({
+        estado: updatedSale.estado,
+        garantia_fecha: updatedSale.garantia_fecha,
+        garantia_hora: updatedSale.garantia_hora,
+        garantia_motivo: updatedSale.garantia_motivo,
+        garantia_tipo: updatedSale.garantia_tipo,
+        notas: updatedSale.notas,
+        updated_at: updatedSale.updated_at
+      })
+      .eq("id", saleId)
+      .select("id");
+    if (saleError) throw saleError;
+    if (!updatedSaleRows || !updatedSaleRows.length) {
+      throw new Error("Supabase no confirmó la actualización de la venta.");
     }
 
+    Object.assign(sale, updatedSale);
+    if (updatedPart) Object.assign(part, updatedPart);
+    if (refundRecord && !this.sales.some(item => item.id === refundRecord.id)) this.sales.unshift(refundRecord);
     this.persist();
     return { sale, part };
   }
@@ -10478,6 +10545,7 @@ class ImagesManager {
 
   init() {
     this.attachEvents();
+    this.populateRecordVehicles();
   }
 
   attachEvents() {
@@ -10885,6 +10953,132 @@ class ExcelSyncManager {
         this.downloadRegistrationTemplate();
       });
     }
+
+    document.getElementById("excel-vehicle-export-btn")?.addEventListener("click", () => {
+      this.downloadSelectedVehicleExcel();
+    });
+
+    const vehicleImportBtn = document.getElementById("excel-vehicle-import-btn");
+    const vehicleImportInput = document.getElementById("excel-vehicle-file-input");
+    if (vehicleImportBtn && vehicleImportInput) {
+      vehicleImportBtn.addEventListener("click", () => {
+        const vehicle = this.getSelectedRecordVehicle();
+        if (!vehicle) {
+          alert("Selecciona el vehículo que quieres importar.");
+          return;
+        }
+        this.pendingImportVehicle = vehicle;
+        vehicleImportInput.click();
+      });
+      vehicleImportInput.addEventListener("change", event => {
+        const vehicle = this.pendingImportVehicle;
+        this.pendingImportVehicle = null;
+        if (vehicle) this.handleExcelImport(event, vehicle);
+      });
+    }
+  }
+
+  getRegistrationHeaders(includeId = false) {
+    const headers = [
+      "MODELO", "AÑO", "PIEZA", "FECHA DE VENTA", "OBSERVACION",
+      "ESTADO", "PRECIO (BASE)", "PRECIO (MINIMO)", "CANTIDAD", "VENTA FINAL",
+      "COSTO MERCANCIA UNITARIO", "COMPATIBILIDAD (OTROS)"
+    ];
+    return includeId ? ["ID", ...headers] : headers;
+  }
+
+  getRecordVehicles() {
+    const vehicles = new Map();
+    const addVehicle = (model, year) => {
+      const modelo = this.cleanString(model);
+      const anio = this.cleanString(year);
+      if (!modelo) return;
+      const key = `${this.normalizeKey(modelo)}:::${this.normalizeKey(anio)}`;
+      if (!vehicles.has(key)) vehicles.set(key, { modelo, anio });
+    };
+
+    (window.yonkeDB?.getVehicles?.() || []).forEach(vehicle => addVehicle(vehicle.modelo, vehicle.anio));
+    (window.yonkeDB?.getParts?.() || []).forEach(part => addVehicle(part.vehiculo_origen, part.anio));
+    return [...vehicles.values()].sort((a, b) =>
+      `${a.modelo} ${a.anio}`.localeCompare(`${b.modelo} ${b.anio}`, "es")
+    );
+  }
+
+  populateRecordVehicles() {
+    const select = document.getElementById("excel-record-vehicle-select");
+    if (!select) return;
+    const selected = this.getSelectedRecordVehicle();
+    select.innerHTML = "";
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Selecciona un vehículo...";
+    select.appendChild(placeholder);
+
+    this.getRecordVehicles().forEach(vehicle => {
+      const option = document.createElement("option");
+      option.value = `${this.normalizeKey(vehicle.modelo)}:::${this.normalizeKey(vehicle.anio)}`;
+      option.dataset.modelo = vehicle.modelo;
+      option.dataset.anio = vehicle.anio;
+      option.textContent = `${vehicle.modelo}${vehicle.anio ? ` ${vehicle.anio}` : ""}`;
+      option.selected = Boolean(selected
+        && this.normalizeKey(selected.modelo) === this.normalizeKey(vehicle.modelo)
+        && this.normalizeKey(selected.anio) === this.normalizeKey(vehicle.anio));
+      select.appendChild(option);
+    });
+
+    if (!selected || ![...select.options].some(option => option.selected)) select.value = "";
+  }
+
+  getSelectedRecordVehicle() {
+    const select = document.getElementById("excel-record-vehicle-select");
+    const option = select?.options[select.selectedIndex];
+    if (!option?.dataset.modelo) return null;
+    return { modelo: option.dataset.modelo, anio: option.dataset.anio || "" };
+  }
+
+  downloadSelectedVehicleExcel() {
+    try {
+      const vehicle = this.getSelectedRecordVehicle();
+      if (!vehicle) throw new Error("Selecciona el vehículo que quieres exportar.");
+      if (typeof XLSX === "undefined" || !XLSX.utils || typeof XLSX.utils.aoa_to_sheet !== "function") {
+        throw new Error("La librería SheetJS (XLSX) no está cargada.");
+      }
+
+      const parts = window.yonkeDB.getParts().filter(part =>
+        this.normalizeKey(part.vehiculo_origen) === this.normalizeKey(vehicle.modelo)
+        && (!vehicle.anio || !part.anio || this.normalizeKey(part.anio) === this.normalizeKey(vehicle.anio))
+      );
+      if (!parts.length) throw new Error(`No hay piezas registradas para ${vehicle.modelo} ${vehicle.anio}.`);
+
+      const headers = this.getRegistrationHeaders(true);
+      const rows = parts.map(part => [
+        part.id || "",
+        part.vehiculo_origen || vehicle.modelo,
+        part.anio || vehicle.anio,
+        part.pieza || "",
+        part.fecha_venta || "",
+        part.observacion || "",
+        part.estado || "",
+        part.precio_base ?? 0,
+        part.precio_minimo ?? 0,
+        part.cantidad ?? 0,
+        part.venta_final ?? "",
+        part.costo_mercancia_unitario ?? "",
+        part.compatibilidad || ""
+      ]);
+      const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      worksheet["!cols"] = headers.map(header => ({
+        wch: Math.min(Math.max(header.length + 2, 14), 34)
+      }));
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Inventario");
+      const safeName = `${vehicle.modelo}_${vehicle.anio}`.replace(/[<>:"/\\|?*]+/g, "_").trim();
+      XLSX.writeFile(workbook, `Inventario_${safeName}.xlsx`, { bookType: "xlsx", compression: true });
+    } catch (error) {
+      console.error("Error exportando inventario del vehículo:", error);
+      alert("Error al exportar Excel: " + (error.message || error));
+    }
   }
 
   downloadRegistrationTemplate() {
@@ -10893,11 +11087,7 @@ class ExcelSyncManager {
         throw new Error("La librería SheetJS (XLSX) no está cargada.");
       }
 
-      const headers = [
-        "MODELO", "AÑO", "PIEZA", "FECHA DE VENTA", "OBSERVACION",
-        "ESTADO", "PRECIO (BASE)", "PRECIO (MINIMO)", "CANTIDAD", "VENTA FINAL",
-        "COSTO MERCANCIA UNITARIO", "COMPATIBILIDAD (OTROS)"
-      ];
+      const headers = this.getRegistrationHeaders();
       const worksheet = XLSX.utils.aoa_to_sheet([headers]);
       worksheet["!cols"] = headers.map(header => ({
         wch: Math.min(Math.max(header.length + 2, 14), 34)
@@ -11178,7 +11368,7 @@ class ExcelSyncManager {
     if (overlay) overlay.classList.add("hidden");
   }
 
-  async handleExcelImport(event) {
+  async handleExcelImport(event, selectedVehicle = null) {
     const file = event.target.files[0];
     if (!file) return;
 
@@ -11218,6 +11408,7 @@ class ExcelSyncManager {
       const existingParts = window.yonkeDB.getParts();
       const partsMapById = new Map();
       const partsMapByKey = new Map();
+      const partsMapByVehicleYearAndKey = new Map();
 
       existingParts.forEach(p => {
         const existingId = this.cleanString(p.id);
@@ -11227,6 +11418,9 @@ class ExcelSyncManager {
           partsMapByKey.set(key, []);
         }
         partsMapByKey.get(key).push(p);
+        const vehicleYearKey = `${this.normalizeKey(p.vehiculo_origen)}::${this.normalizeKey(p.anio)}::${this.normalizeKey(p.pieza)}`;
+        if (!partsMapByVehicleYearAndKey.has(vehicleYearKey)) partsMapByVehicleYearAndKey.set(vehicleYearKey, []);
+        partsMapByVehicleYearAndKey.get(vehicleYearKey).push(p);
       });
 
       let itemsNuevos = 0;
@@ -11341,10 +11535,17 @@ class ExcelSyncManager {
           if (cellModelo && !this.isSummaryOrInvalidRow([cellModelo], { pieza: 0, modelo: 0 })) {
             currentVehicleInSheet = cellModelo;
           }
-          const modelo = currentVehicleInSheet || fallbackVehicleFromSheet || "Vehículo General";
-
           const id = colIdx.id !== -1 ? this.cleanString(cols[colIdx.id]) : "";
-          const anio = colIdx.anio !== -1 ? this.cleanString(cols[colIdx.anio]) : "";
+          const sourceYear = colIdx.anio !== -1 ? this.cleanString(cols[colIdx.anio]) : "";
+          if (selectedVehicle && (
+            (currentVehicleInSheet && this.normalizeKey(currentVehicleInSheet) !== this.normalizeKey(selectedVehicle.modelo))
+            || (selectedVehicle.anio && sourceYear && this.normalizeKey(sourceYear) !== this.normalizeKey(selectedVehicle.anio))
+          )) {
+            itemsOmitidos++;
+            continue;
+          }
+          const modelo = selectedVehicle ? selectedVehicle.modelo : (currentVehicleInSheet || fallbackVehicleFromSheet || "Vehículo General");
+          const anio = selectedVehicle?.anio || sourceYear;
           const observacion = colIdx.observacion !== -1 ? this.cleanString(cols[colIdx.observacion]) : "";
           const compatibilidad = colIdx.compatibilidad !== -1 ? this.cleanString(cols[colIdx.compatibilidad]) : "";
           const fechaVenta = colIdx.fecha_venta !== -1 ? this.parseFecha(cols[colIdx.fecha_venta]) : null;
@@ -11382,10 +11583,21 @@ class ExcelSyncManager {
           let existing = null;
           if (id) {
             existing = partsMapById.get(id);
+            if (selectedVehicle && existing && (
+              this.normalizeKey(existing.vehiculo_origen) !== this.normalizeKey(selectedVehicle.modelo)
+              || (selectedVehicle.anio && existing.anio && this.normalizeKey(existing.anio) !== this.normalizeKey(selectedVehicle.anio))
+            )) {
+              itemsOmitidos++;
+              continue;
+            }
           }
           if (!existing) {
             const searchKey = `${this.normalizeKey(modelo)}:::${this.normalizeKey(pieza)}`;
-            const candidates = partsMapByKey.get(searchKey);
+            const vehicleYearSearchKey = `${this.normalizeKey(modelo)}::${this.normalizeKey(anio)}::${this.normalizeKey(pieza)}`;
+            const candidates = anio
+              ? (partsMapByVehicleYearAndKey.get(vehicleYearSearchKey)
+                || (selectedVehicle && partsMapByVehicleYearAndKey.get(`${this.normalizeKey(modelo)}::::${this.normalizeKey(pieza)}`)))
+              : partsMapByKey.get(searchKey);
             if (candidates && candidates.length > 0) {
               existing = candidates.shift();
             }
@@ -11411,9 +11623,17 @@ class ExcelSyncManager {
             };
             window.yonkeDB.addPart(newPart);
             partsMapById.set(newPartId, newPart);
+            const modelPieceKey = `${this.normalizeKey(modelo)}:::${this.normalizeKey(pieza)}`;
+            if (!partsMapByKey.has(modelPieceKey)) partsMapByKey.set(modelPieceKey, []);
+            partsMapByKey.get(modelPieceKey).push(newPart);
+            const modelYearPieceKey = `${this.normalizeKey(modelo)}::${this.normalizeKey(anio)}::${this.normalizeKey(pieza)}`;
+            if (!partsMapByVehicleYearAndKey.has(modelYearPieceKey)) partsMapByVehicleYearAndKey.set(modelYearPieceKey, []);
+            partsMapByVehicleYearAndKey.get(modelYearPieceKey).push(newPart);
             itemsNuevos++;
           } else {
             const hasChanged =
+              existing.vehiculo_origen !== modelo ||
+              existing.anio !== anio ||
               existing.precio_base !== precioBase ||
               existing.precio_minimo !== precioMinimo ||
               existing.cantidad !== cantidad ||
@@ -11472,6 +11692,7 @@ class ExcelSyncManager {
       if (window.appManager && typeof window.appManager.renderInventoryTable === "function") {
         window.appManager.renderInventoryTable();
       }
+      this.populateRecordVehicles();
 
       const duration = ((performance.now() - startTime) / 1000).toFixed(2);
       this.hideProgress();
@@ -12308,7 +12529,7 @@ class ReturnsManager {
     if (refundInput) refundInput.value = sale.monto_cobrado;
   }
 
-  submitReturn() {
+  async submitReturn() {
     if (!this.selectedSaleId) return;
     const sale = (window.yonkeDB.sales || []).find(s => s.id === this.selectedSaleId);
     if (!sale) return;
@@ -12334,7 +12555,7 @@ class ReturnsManager {
     if (!confirmAction) return;
 
     try {
-      const result = window.yonkeDB.processReturn({
+      const result = await window.yonkeDB.processReturn({
         saleId: this.selectedSaleId,
         partId: sale.pieza_id,
         returnType: returnType,
@@ -14108,6 +14329,20 @@ class AppManager {
       });
     }
 
+    const inventoryMenuButton = document.querySelector("[data-nav-inventory-menu]");
+    if (inventoryMenuButton) {
+      inventoryMenuButton.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const subnav = document.getElementById("inventory-subnav");
+        const arrow = document.getElementById("inventory-menu-arrow");
+        subnav?.classList.toggle("hidden");
+        const isVisible = Boolean(subnav && !subnav.classList.contains("hidden"));
+        if (arrow) arrow.textContent = isVisible ? "▾" : "▸";
+        inventoryMenuButton.classList.toggle("bg-blue-600", isVisible);
+        inventoryMenuButton.classList.toggle("text-white", isVisible);
+      });
+    }
+
     document.querySelectorAll("[data-finance-subview]").forEach(btn => {
       btn.addEventListener("click", () => {
         this.switchView("finances");
@@ -14163,7 +14398,6 @@ class AppManager {
     this.currentView = viewName;
     document.querySelectorAll("[id^='finance-subview-']").forEach(panel => panel.classList.add("hidden"));
     document.querySelectorAll("[id^='inventory-subview-']").forEach(panel => panel.classList.add("hidden"));
-    document.getElementById("inventory-subnav")?.classList.toggle("hidden", viewName !== "inventory");
 
     // Ocultar todas las secciones
     const views = ["sales", "dashboard", "finances", "valuator", "inventory", "settings"];
@@ -14191,6 +14425,8 @@ class AppManager {
     });
     document.querySelector("[data-nav-finance-menu]")?.classList.toggle("bg-blue-600", viewName === "finances");
     document.querySelector("[data-nav-finance-menu]")?.classList.toggle("text-white", viewName === "finances");
+    document.querySelector("[data-nav-inventory-menu]")?.classList.toggle("bg-blue-600", viewName === "inventory");
+    document.querySelector("[data-nav-inventory-menu]")?.classList.toggle("text-white", viewName === "inventory");
 
     // Actualizaciones específicas por vista
     if (viewName === "dashboard" && window.dashboardManager) {
