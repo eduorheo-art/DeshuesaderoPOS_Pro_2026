@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' https://lkivtjzcemvinymxrrvv.supabase.co wss://lkivtjzcemvinymxrrvv.supabase.co https://commons.wikimedia.org https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; form-action 'self'; upgrade-insecure-requests">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.sheetjs.com https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; font-src 'self' data: https:; connect-src 'self' data: https://lkivtjzcemvinymxrrvv.supabase.co wss://lkivtjzcemvinymxrrvv.supabase.co https://commons.wikimedia.org https://cdn.jsdelivr.net https://tessdata.projectnaptha.com; worker-src 'self' blob:; manifest-src 'self'; form-action 'self'; upgrade-insecure-requests">
   <title>YonkePOS Pro - Sistema TPV y Deshuesadero de Autopartes</title>
   <!-- Tailwind CSS Local + Fallbacks Robustos para Local/GitHub Pages -->
   <script src="vendor/tailwindcss.browser.v3.4.17.js"></script>
@@ -1764,6 +1764,7 @@
           <div id="valuator-gemini-preview" class="hidden md:col-span-12 rounded-xl border border-slate-200 bg-white p-3">
             <p class="text-xs font-bold text-slate-800">Fuente declarada por Gemini (abre el enlace para revisarla):</p>
             <a id="valuator-gemini-source-link" class="hidden mt-1 block break-all text-xs text-blue-700 underline" target="_blank" rel="noopener noreferrer"></a>
+            <div id="valuator-gemini-sources-list" class="mt-1 space-y-1"></div>
             <pre id="valuator-gemini-preview-text" class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700"></pre>
             <label for="valuator-gemini-reject-reason" class="mt-3 block text-xs font-bold text-slate-700">Motivo para pedir otra búsqueda (opcional)</label>
             <input id="valuator-gemini-reject-reason" type="text" placeholder="Ej.: el dominio no es del fabricante o no corresponde a México" class="mt-1 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
@@ -1801,7 +1802,7 @@
               class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>⚡</span>
-              <span>Despiece Técnico OEM con IA</span>
+              <span>Despiece Técnico OEM</span>
             </button>
           </div>
         </div>
@@ -1904,6 +1905,32 @@
         <!-- Contenedor dinámico del diagnóstico de IA -->
         <div id="valuator-ai-diagnosis-result" class="hidden mt-4">
           <!-- Dinámico -->
+        </div>
+        <div id="valuator-manual-despiece-panel" class="hidden mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 space-y-3">
+          <div>
+            <p class="text-sm font-bold text-slate-900">Despiece asistido con Gemini (sin llamada a API)</p>
+            <p id="valuator-despiece-status" class="mt-1 text-xs text-slate-600">El prompt incluye el VIN, los datos disponibles y las fallas reportadas.</p>
+          </div>
+          <label for="valuator-despiece-prompt" class="block text-xs font-bold text-slate-700">Prompt para Gemini</label>
+          <textarea id="valuator-despiece-prompt" rows="7" readonly class="hidden w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"></textarea>
+          <label for="valuator-despiece-response" class="block text-xs font-bold text-slate-700">Respuesta JSON de Gemini</label>
+          <textarea id="valuator-despiece-response" rows="7" placeholder="Comparte la respuesta con YonkePOS, pega aquí el JSON o importa un archivo." class="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900"></textarea>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+            <div>
+              <label for="valuator-despiece-file" class="block text-xs font-bold text-slate-700 mb-1">Importar JSON/TXT</label>
+              <input id="valuator-despiece-file" type="file" accept=".json,.txt,application/json,text/plain" class="w-full text-xs text-slate-700" />
+            </div>
+            <button type="button" id="valuator-despiece-review-btn" class="w-full py-2.5 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded-xl">
+              Validar respuesta y precios
+            </button>
+          </div>
+          <div id="valuator-despiece-review" class="hidden rounded-xl border border-slate-200 bg-white p-3">
+            <p id="valuator-despiece-review-summary" class="whitespace-pre-wrap text-xs text-slate-700"></p>
+            <div id="valuator-despiece-sources" class="mt-2 space-y-1"></div>
+            <button type="button" id="valuator-despiece-apply-btn" class="mt-3 w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl" disabled>
+              Cargar piezas y calcular oferta
+            </button>
+          </div>
         </div>
       </div>
 
@@ -4349,6 +4376,43 @@ class YonkeDB {
     return this.parts.find(p => String(p.id) === String(id));
   }
 
+  getSalesForReporting() {
+    const soldParts = new Map(this.parts
+      .filter(part => part.estado === "VENDIDO" && (!Number.isFinite(Number(part.cantidad)) || Number(part.cantidad) <= 0))
+      .map(part => [String(part.id), part]));
+    const retained = new Set();
+    const repeatedSales = new Map();
+
+    this.sales.forEach(sale => {
+      const partId = sale.pieza_id === null || sale.pieza_id === undefined ? "" : String(sale.pieza_id);
+      const part = soldParts.get(partId);
+      if (!part || Number(sale.monto_cobrado) <= 0 || sale.tipo === "garantia" || sale.estado === "DEVUELTO") {
+        retained.add(sale);
+        return;
+      }
+      if (!repeatedSales.has(partId)) repeatedSales.set(partId, []);
+      repeatedSales.get(partId).push(sale);
+    });
+
+    repeatedSales.forEach((sales, partId) => {
+      if (sales.length === 1) {
+        retained.add(sales[0]);
+        return;
+      }
+      const inventoryDate = String(soldParts.get(partId).fecha_venta || "").slice(0, 10);
+      const matchingDateSales = sales.filter(sale => String(sale.fecha || sale.fecha_venta || "").slice(0, 10) === inventoryDate);
+      const candidates = matchingDateSales.length ? matchingDateSales : sales;
+      const latestSale = candidates.reduce((latest, sale) => {
+        const latestTime = `${latest.fecha || latest.fecha_venta || ""} ${latest.hora || ""}`;
+        const saleTime = `${sale.fecha || sale.fecha_venta || ""} ${sale.hora || ""}`;
+        return saleTime > latestTime ? sale : latest;
+      });
+      retained.add(latestSale);
+    });
+
+    return this.sales.filter(sale => retained.has(sale));
+  }
+
   async writePartWithSchemaFallback(write, modernPayload, legacyPayload) {
     const isSchemaMismatch = error =>
       error?.code === "PGRST204" || /column|does not exist|schema cache/i.test(error?.message || "");
@@ -4540,6 +4604,16 @@ class YonkeDB {
     const part = this.getPartById(partId);
     if (!part) {
       throw new Error("Pieza no encontrada en inventario");
+    }
+    const availableQuantity = Number(part.cantidad);
+    if (part.estado === "VENDIDO" || (
+      part.cantidad !== null &&
+      part.cantidad !== undefined &&
+      part.cantidad !== "" &&
+      Number.isFinite(availableQuantity) &&
+      availableQuantity <= 0
+    )) {
+      throw new Error("La pieza ya está vendida o no tiene existencias disponibles.");
     }
 
     const price = Number(finalPrice);
@@ -5013,41 +5087,24 @@ class YonkeDB {
     let totalVendido = 0;
     let totalCajaA_ingresos = 0;
     let totalCajaB_ingresos = 0;
+    const salesForReporting = this.getSalesForReporting();
 
-    this.sales.forEach(s => {
+    salesForReporting.forEach(s => {
       const monto = Number(s.monto_cobrado) || 0;
       totalVendido += monto;
-      totalCajaA_ingresos += Number(s.caja_a) || (monto * 0.80);
-      totalCajaB_ingresos += Number(s.caja_b) || (monto * 0.20);
+      const cajaA = s.caja_a === null || s.caja_a === undefined || s.caja_a === "" ? monto * 0.80 : Number(s.caja_a);
+      const cajaB = s.caja_b === null || s.caja_b === undefined || s.caja_b === "" ? monto * 0.20 : Number(s.caja_b);
+      totalCajaA_ingresos += Number.isFinite(cajaA) ? cajaA : 0;
+      totalCajaB_ingresos += Number.isFinite(cajaB) ? cajaB : 0;
     });
 
-    const normalizeSaleDate = value => {
-      if (!value) return "";
-      const text = String(value).trim();
-      const serial = Number(text);
-      if (/^\d{5}(?:\.\d+)?$/.test(text) && serial > 30000 && serial < 60000) {
-        return new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10);
-      }
-      const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
-      const dmy = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-      if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
-      const date = new Date(text);
-      return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
-    };
-    const recordedPartKeys = new Set(this.sales
-      .filter(s => Number(s.monto_cobrado) > 0 && s.pieza_id !== null && s.pieza_id !== undefined)
-      .map(s => `${s.pieza_id}|${normalizeSaleDate(s.fecha || s.fecha_venta)}`));
-    const recordedPartIds = new Set(this.sales
+    const recordedPartIds = new Set(salesForReporting
       .filter(s => Number(s.monto_cobrado) > 0 && s.pieza_id !== null && s.pieza_id !== undefined)
       .map(s => String(s.pieza_id)));
     this.parts.forEach(part => {
       const ventaFinal = Number(part.venta_final) || 0;
       const partId = String(part.id);
-      const date = normalizeSaleDate(part.fecha_venta);
-      if (ventaFinal <= 0 || (date
-        ? recordedPartKeys.has(`${partId}|${date}`) || recordedPartKeys.has(`${partId}|`)
-        : recordedPartIds.has(partId))) return;
+      if (ventaFinal <= 0 || recordedPartIds.has(partId)) return;
       totalVendido += ventaFinal;
       totalCajaA_ingresos += ventaFinal * 0.8;
       totalCajaB_ingresos += ventaFinal * 0.2;
@@ -5111,11 +5168,12 @@ class YonkeDB {
         porcentaje: 20
       },
       gastos: [...this.expenses],
-      ventas: [...this.sales]
+      ventas: [...salesForReporting]
     };
   }
 
   getBusinessFinanceSummary() {
+    const salesForReporting = this.getSalesForReporting();
     const normalizeDate = value => {
       if (!value) return "";
       const text = String(value).trim();
@@ -5131,21 +5189,15 @@ class YonkeDB {
       return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
     };
     const partsById = new Map(this.parts.map(part => [String(part.id), part]));
-    const recordedKeys = new Set(this.sales
-      .filter(sale => Number(sale.monto_cobrado) > 0 && sale.pieza_id !== null && sale.pieza_id !== undefined)
-      .map(sale => `${sale.pieza_id}|${normalizeDate(sale.fecha || sale.fecha_venta)}`));
-    const recordedPartIds = new Set(this.sales
+    const recordedPartIds = new Set(salesForReporting
       .filter(sale => Number(sale.monto_cobrado) > 0 && sale.pieza_id !== null && sale.pieza_id !== undefined)
       .map(sale => String(sale.pieza_id)));
-    const transactions = this.sales
+    const transactions = salesForReporting
       .filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia")
       .map(sale => ({ sale, part: partsById.get(String(sale.pieza_id)) }));
     this.parts.forEach(part => {
-      const date = normalizeDate(part.fecha_venta);
-      if ((Number(part.venta_final) || 0) <= 0 || (date
-        ? recordedKeys.has(`${part.id}|${date}`) || recordedKeys.has(`${part.id}|`)
-        : recordedPartIds.has(String(part.id)))) return;
-      transactions.push({ sale: { monto_cobrado: Number(part.venta_final), fecha: date, pieza_id: part.id }, part });
+      if ((Number(part.venta_final) || 0) <= 0 || recordedPartIds.has(String(part.id))) return;
+      transactions.push({ sale: { monto_cobrado: Number(part.venta_final), fecha: normalizeDate(part.fecha_venta), pieza_id: part.id }, part });
     });
 
     let cogsAssignedSales = 0;
@@ -5184,8 +5236,8 @@ class YonkeDB {
       ? Math.max(0, (now.getFullYear() * 12 + now.getMonth()) - (Number(firstActivityMonth.slice(0, 4)) * 12 + Number(firstActivityMonth.slice(5, 7)) - 1) + 1)
       : 0;
     const assumedMotoTotal = Math.max(0, monthCount * 2066 - actualMotoPaid);
-    const actualReportedSales = this.sales.reduce((sum, sale) => sum + (Number(sale.monto_cobrado) || 0), 0);
-    const ledgerSales = this.sales
+    const actualReportedSales = salesForReporting.reduce((sum, sale) => sum + (Number(sale.monto_cobrado) || 0), 0);
+    const ledgerSales = salesForReporting
       .filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia")
       .reduce((sum, sale) => sum + (Number(sale.monto_cobrado) || 0), 0);
     const legacyInventorySales = transactions.reduce((sum, { sale }) => sum + (Number(sale.monto_cobrado) || 0), 0) - ledgerSales;
@@ -5193,8 +5245,8 @@ class YonkeDB {
     return {
       revenue: Number((actualReportedSales + legacyInventorySales).toFixed(2)),
       saleCount: transactions.length,
-      ledgerSalesCount: this.sales.filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia").length,
-      inventoryOnlySalesCount: Math.max(0, transactions.length - this.sales.filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia").length),
+      ledgerSalesCount: salesForReporting.filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia").length,
+      inventoryOnlySalesCount: Math.max(0, transactions.length - salesForReporting.filter(sale => Number(sale.monto_cobrado) > 0 && sale.tipo !== "garantia").length),
       cogsAssignedSales,
       cogsAssignedRevenue: Number(cogsAssignedRevenue.toFixed(2)),
       costOfGoodsSold: Number(costOfGoodsSold.toFixed(2)),
@@ -5534,7 +5586,9 @@ class SalesManager {
       return;
     }
 
-    const sales = window.yonkeDB && Array.isArray(window.yonkeDB.sales) ? window.yonkeDB.sales : [];
+    const sales = window.yonkeDB?.getSalesForReporting
+      ? window.yonkeDB.getSalesForReporting()
+      : (window.yonkeDB && Array.isArray(window.yonkeDB.sales) ? window.yonkeDB.sales : []);
     const isInPeriod = (dateValue) => {
       const date = this.normalizeSalesHistoryDate(dateValue);
       if (!date) return false;
@@ -5555,13 +5609,12 @@ class SalesManager {
       Number(sale.monto_cobrado) > 0 &&
       isInPeriod(sale.fecha || sale.fecha_venta)
     );
-    const recordedSaleKeys = new Set(periodSales.map(sale =>
-      `${sale.pieza_id || ""}|${this.normalizeSalesHistoryDate(sale.fecha || sale.fecha_venta)}`
-    ));
+    const recordedSalePartIds = new Set(sales
+      .filter(sale => sale.tipo !== "garantia" && Number(sale.monto_cobrado) > 0 && sale.pieza_id !== null && sale.pieza_id !== undefined)
+      .map(sale => String(sale.pieza_id)));
     inventoryParts.forEach(part => {
       const date = this.normalizeSalesHistoryDate(part.fecha_venta);
-      const key = `${part.id}|${date}`;
-      if (Number(part.venta_final) > 0 && isInPeriod(date) && !recordedSaleKeys.has(key)) {
+      if (Number(part.venta_final) > 0 && isInPeriod(date) && !recordedSalePartIds.has(String(part.id))) {
         periodSales.push({
           pieza_id: part.id,
           pieza_nombre: part.pieza,
@@ -6400,20 +6453,27 @@ class SalesManager {
 
   showSaleSuccessModal(sale, part) {
     const modal = document.getElementById("sale-success-modal");
+    const amount = Number(sale.monto_cobrado) || 0;
+    const cajaA = sale.caja_a === null || sale.caja_a === undefined || sale.caja_a === ""
+      ? Number((amount * 0.80).toFixed(2))
+      : Number(sale.caja_a) || 0;
+    const cajaB = sale.caja_b === null || sale.caja_b === undefined || sale.caja_b === ""
+      ? Number((amount * 0.20).toFixed(2))
+      : Number(sale.caja_b) || 0;
     if (!modal) {
-      alert(`✅ ¡Venta Exitosa!\n\nPieza: ${part.pieza}\nCobrado: $${sale.monto_cobrado.toLocaleString()} MXN\n80% Caja A: $${sale.caja_a.toLocaleString()} MXN\n20% Caja B: $${sale.caja_b.toLocaleString()} MXN`);
+      alert(`✅ ¡Venta Exitosa!\n\nPieza: ${part.pieza}\nCobrado: $${amount.toLocaleString()} MXN\n80% Caja A: $${cajaA.toLocaleString()} MXN\n20% Caja B: $${cajaB.toLocaleString()} MXN`);
       return;
     }
 
-    const titleEl = document.getElementById("sale-modal-part-title");
-    const amountEl = document.getElementById("sale-modal-amount");
-    const cajaAEl = document.getElementById("sale-modal-caja-a");
-    const cajaBEl = document.getElementById("sale-modal-caja-b");
+    const titleEl = document.getElementById("modal-sale-part-name");
+    const amountEl = document.getElementById("modal-sale-amount");
+    const cajaAEl = document.getElementById("modal-sale-caja-a");
+    const cajaBEl = document.getElementById("modal-sale-caja-b");
 
     if (titleEl) titleEl.textContent = part.pieza;
-    if (amountEl) amountEl.textContent = `$${sale.monto_cobrado.toLocaleString()}`;
-    if (cajaAEl) cajaAEl.textContent = `$${sale.caja_a.toLocaleString()}`;
-    if (cajaBEl) cajaBEl.textContent = `$${sale.caja_b.toLocaleString()}`;
+    if (amountEl) amountEl.textContent = `$${amount.toLocaleString()}`;
+    if (cajaAEl) cajaAEl.textContent = `$${cajaA.toLocaleString()}`;
+    if (cajaBEl) cajaBEl.textContent = `$${cajaB.toLocaleString()}`;
 
     modal.classList.remove("hidden");
   }
@@ -7594,7 +7654,7 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
         vehiculo_origen: vehicleName,
         monto: price,
         compatibilidad: compatInput ? compatInput.value.trim() : "",
-        observacion,
+        observacion: observation,
         fotos: this.currentPhotoBase64 ? [this.currentPhotoBase64] : [],
         fecha_venta: saleDate
       });
@@ -7612,7 +7672,9 @@ Responde ÚNICAMENTE un JSON válido con esta estructura (sin texto adicional fu
       // Notificación exitosa
       window.salesManager.showSaleSuccessModal(result.sale, result.part);
     } catch (err) {
-      alert("Error al registrar pieza fuera de inventario en la nube: " + (err.message || err));
+      console.error("Error al registrar pieza fuera de inventario en la nube:", err);
+      const details = [err?.message || String(err), err?.code ? `Código: ${err.code}` : "", err?.details || "", err?.hint || ""].filter(Boolean).join("\n");
+      alert("Error al registrar pieza fuera de inventario en la nube: " + details);
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -8367,6 +8429,8 @@ class VehicleValuatorManager {
     this.vin = "";
     this.vehicleSourceDetails = "";
     this.geminiCandidate = null;
+    this.verifiedVehicleData = null;
+    this.geminiDespieceCandidate = null;
     this.fallas = "";
     this.currentModelName = "Ford Explorer 2006 4.0L V6";
     this.vehicleColor = "Por verificar";
@@ -8375,6 +8439,8 @@ class VehicleValuatorManager {
     this.lastInspectionFallas = "";
     this.visualInspection = null;
     this.currentPiecesList = [];
+    this.currentPiecesContext = "";
+    this.despieceSourceDetails = "";
     this.damagedPieceIndexes = new Set();
     this.gruaCost = 0;
     this.photos = {
@@ -8412,6 +8478,13 @@ class VehicleValuatorManager {
         this.generateDespieceWithAI(true);
       });
     }
+
+    const despieceReviewBtn = document.getElementById("valuator-despiece-review-btn");
+    if (despieceReviewBtn) despieceReviewBtn.addEventListener("click", () => this.reviewGeminiDespieceResponse());
+    const despieceApplyBtn = document.getElementById("valuator-despiece-apply-btn");
+    if (despieceApplyBtn) despieceApplyBtn.addEventListener("click", () => this.applyGeminiDespieceResponse());
+    const despieceFileInput = document.getElementById("valuator-despiece-file");
+    if (despieceFileInput) despieceFileInput.addEventListener("change", event => this.loadGeminiDespieceFile(event));
 
     const geminiShareBtn = document.getElementById("valuator-gemini-share-btn");
     if (geminiShareBtn) geminiShareBtn.addEventListener("click", () => this.startGeminiOemLookup());
@@ -8515,10 +8588,10 @@ class VehicleValuatorManager {
       `VIN: ${request.vin}`
     ].join("\n");
     const retry = rejectedSource || rejectionReason
-      ? `\nLa respuesta o fuente anterior fue rechazada como no oficial, incompleta o incorrecta: ${rejectedSource || "no se proporcionó un enlace verificable"}\nMotivo: ${rejectionReason || "El dominio/documento no acredita ser fuente oficial del fabricante para México."}\nNo vuelvas a usar ni citar esa URL. Haz una búsqueda nueva y más estricta.`
+      ? `\nLa respuesta o fuente anterior fue rechazada como no oficial, incompleta o incorrecta: ${rejectedSource || "no se proporcionó un enlace verificable"}\nMotivo: ${rejectionReason || "La fuente no corresponde al fabricante/vehículo/mercado solicitado."}\nNo vuelvas a usar ni citar la URL rechazada. Haz una búsqueda nueva y más estricta, contrastando otras fuentes técnicas confiables.`
       : "";
 
-    return `Busca información técnica de fábrica para el mercado de México. Usa la búsqueda web disponible en esta conversación y prioriza manuales, fichas técnicas o catálogos publicados por el fabricante o su sitio/importador oficial mexicano. No uses NHTSA, foros, marketplaces, blogs ni repositorios de manuales de terceros como fuente de especificaciones.
+    return `Investiga el vehículo para el mercado de México y devuelve especificaciones técnicas respaldadas. Usa búsqueda web. Se permiten como fuentes: documentación técnica oficial del fabricante o importador, manuales de propietario y de taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos de piezas/aplicaciones que correspondan a esa generación o motor. También se permiten copias archivadas de documentos OEM fuera del dominio comercial actual del fabricante si el propio documento y sus metadatos permiten identificarlo como publicación auténtica del fabricante; indica siempre título y URL exacta. La fuente puede cubrir una generación, año-modelo o motor sin identificar el VIN individual.
 
 Vehículo solicitado:
 ${vehicle}
@@ -8526,24 +8599,32 @@ ID de solicitud: ${request.requestId}
 ${retry}
 
 Reglas:
-- No inventes ni infieras datos que el documento no confirme.
-- Determina si el documento aplica al mercado mexicano, año/modelo y, cuando el documento lo permita, al VIN/versión indicada.
-- Para cada campo devuelto incluye página/sección y una cita textual breve que lo respalde.
-- El enlace debe abrir el documento o página fuente, no una página de resultados.
-- Si no encuentras fuente oficial suficiente, responde status "not_found" y deja los valores como null. No sustituyas por una fuente no oficial.
-- Devuelve únicamente JSON válido, sin bloques Markdown, con esta estructura exacta:
+- No uses foros, blogs, redes sociales, sitios de anuncios, marketplaces ni contenido generado por usuarios para sustentar especificaciones. No uses NHTSA como autoridad técnica para este vehículo mexicano.
+- Descompón el VIN según ISO 3779: WMI posiciones 1-3 (fabricante/origen; por ejemplo KL1 se asocia a GM Korea, pero confirma esa interpretación con una fuente fiable), VDS posiciones 4-9 y VIS posiciones 10-17. Examina posición 10 como código de año-modelo y posición 11 como planta de ensamble. No atribuyas significado a caracteres VDS ni decodifiques año/planta sin una tabla fiable del fabricante o documentación técnica; explica qué se pudo y qué no se pudo validar en vin_breakdown.
+- Usa el desglose para comprobar coherencia y orientar la búsqueda hacia plataforma, generación y motor correctos; no exijas que un manual o ficha técnica mencione el VIN exacto.
+- Busca y compara varias fuentes técnicas confiables si una sola no cubre todos los campos. Consolida sus hallazgos solo si son compatibles. Si existe una discrepancia relevante, prioriza la fuente más sólida y documenta claramente el conflicto y la razón en notes; no ocultes ni resuelvas con una suposición.
+- No inventes ni infieras datos. Usa null únicamente en campos sin respaldo suficiente.
+- Devuelve status "found" si la información solicitada está respaldada en conjunto; "partial" si se confirma al menos un campo pero faltan otros, incluso si no hay paginación o identificación VIN individual; "not_found" solo si no existe respaldo técnico fiable para ningún campo.
+- Para cada campo confirmado, incluye una referencia útil: cita breve o sección/referencia y, si difiere de la fuente principal, source_url. page es opcional; usa null cuando la fuente web no tenga páginas. Cada fuente debe tener título y URL exacta que abra el documento/página, no resultados de búsqueda.
+- Devuelve únicamente JSON válido, sin bloques Markdown. Conserva todas las llaves base y usa esta estructura:
 {
   "request_id": "${request.requestId}",
   "vin": "${request.vin}",
   "market": "Mexico",
   "status": "found | partial | not_found",
   "source": { "manufacturer": null, "title": null, "url": null },
+  "sources": [{ "manufacturer": null, "title": null, "url": null }],
+  "vin_breakdown": {
+    "wmi": { "value": "${request.vin.slice(0, 3)}", "interpretation": null, "reference": null },
+    "vds": { "value": "${request.vin.slice(3, 9)}", "interpretation": null, "reference": null },
+    "vis": { "value": "${request.vin.slice(9, 17)}", "model_year_code": "${request.vin.slice(9, 10)}", "assembly_plant_code": "${request.vin.slice(10, 11)}", "interpretation": null, "reference": null }
+  },
   "fields": {
-    "make": { "value": null, "page": null, "quote": null },
-    "model": { "value": null, "page": null, "quote": null },
-    "year": { "value": null, "page": null, "quote": null },
-    "engine": { "value": null, "page": null, "quote": null },
-    "details": { "value": null, "page": null, "quote": null }
+    "make": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
+    "model": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
+    "year": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
+    "engine": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
+    "details": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null }
   },
   "notes": ""
 }`;
@@ -8590,6 +8671,7 @@ Reglas:
     }
 
     const request = {
+      kind: "vin",
       requestId: this.createGeminiRequestId(),
       vin,
       make: document.getElementById("valuator-marca-input")?.value.trim() || "",
@@ -8621,7 +8703,10 @@ Reglas:
       this.setGeminiStatus("La respuesta no corresponde a la solicitud pendiente. Inicia una nueva consulta con Gemini.");
       return;
     }
-    const rejectedSource = String(response.source?.url || "");
+    const rejectedSource = [
+      response.source?.url,
+      ...(Array.isArray(response.sources) ? response.sources.map(item => item?.url) : [])
+    ].filter(Boolean).join(", ");
     const reason = document.getElementById("valuator-gemini-reject-reason")?.value.trim() || "El enlace no parece pertenecer al fabricante o no corresponde a México.";
     await this.shareGeminiOemPrompt(request, rejectedSource, reason);
   }
@@ -8642,6 +8727,7 @@ Reglas:
     const previewEl = document.getElementById("valuator-gemini-preview");
     const previewTextEl = document.getElementById("valuator-gemini-preview-text");
     const sourceLink = document.getElementById("valuator-gemini-source-link");
+    const sourcesList = document.getElementById("valuator-gemini-sources-list");
     const applyButton = document.getElementById("valuator-gemini-apply-btn");
     const retryButton = document.getElementById("valuator-gemini-retry-btn");
     try {
@@ -8650,54 +8736,113 @@ Reglas:
       if (!request) throw new Error("No hay una solicitud pendiente. Genera primero el prompt desde el VIN.");
       if (response.request_id !== request.requestId) throw new Error("El ID de solicitud no coincide; esta respuesta es de otra búsqueda.");
       if (String(response.vin || "").replace(/[\s-]/g, "").toUpperCase() !== request.vin) throw new Error("El VIN devuelto no coincide con el VIN consultado.");
+      const vinBreakdown = response.vin_breakdown || {};
+      const expectedVinParts = {
+        wmi: request.vin.slice(0, 3),
+        vds: request.vin.slice(3, 9),
+        vis: request.vin.slice(9, 17)
+      };
+      for (const [part, expected] of Object.entries(expectedVinParts)) {
+        const reported = String(vinBreakdown[part]?.value || "").toUpperCase();
+        if (reported && reported !== expected) {
+          throw new Error(`El desglose ${part.toUpperCase()} no coincide con las posiciones del VIN consultado.`);
+        }
+      }
+      const reportedYearCode = String(vinBreakdown.vis?.model_year_code || "").toUpperCase();
+      const reportedPlantCode = String(vinBreakdown.vis?.assembly_plant_code || "").toUpperCase();
+      if (reportedYearCode && reportedYearCode !== expectedVinParts.vis.slice(0, 1)) {
+        throw new Error("El código de año-modelo informado no coincide con la posición 10 del VIN.");
+      }
+      if (reportedPlantCode && reportedPlantCode !== expectedVinParts.vis.slice(1, 2)) {
+        throw new Error("El código de planta informado no coincide con la posición 11 del VIN.");
+      }
       if (String(response.market || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() !== "mexico") {
         throw new Error("Gemini no confirmó que los datos correspondan al mercado mexicano.");
       }
 
-      const source = response.source || {};
-      let sourceUrl = null;
-      if (source.url) {
+      const source = response.source && typeof response.source === "object" ? response.source : {};
+      const rawSources = Array.isArray(response.sources) ? response.sources : [];
+      const sources = [source, ...rawSources].filter(item => item && typeof item === "object");
+      const sourceByUrl = new Map();
+      sources.forEach(item => {
         try {
-          sourceUrl = new URL(source.url);
-          if (!["https:", "http:"].includes(sourceUrl.protocol)) sourceUrl = null;
+          const parsed = new URL(String(item.url || ""));
+          if (parsed.protocol === "https:" && item.title) {
+            sourceByUrl.set(parsed.href, {
+              title: String(item.title),
+              manufacturer: String(item.manufacturer || ""),
+              url: parsed.href
+            });
+          }
         } catch (error) {
-          sourceUrl = null;
+          return;
         }
-      }
-      if (sourceUrl) {
-        sourceLink.href = sourceUrl.href;
-        sourceLink.textContent = `${source.title || sourceUrl.hostname} — ${sourceUrl.href}`;
+      });
+      const fields = response.fields || {};
+      const fieldLabels = { make: "Marca", model: "Modelo", year: "Año", engine: "Motor", details: "Otros datos" };
+      const evidence = [];
+      const evidenceBackedFields = [];
+      Object.keys(fieldLabels).forEach((key) => {
+        const field = fields[key] || {};
+        if (field.value === null || field.value === undefined || !String(field.value).trim()) return;
+        let fieldUrl = "";
+        try {
+          fieldUrl = field.source_url ? new URL(String(field.source_url)).href : "";
+        } catch (error) {
+          fieldUrl = "";
+        }
+        const linkedSource = fieldUrl
+          ? sourceByUrl.get(fieldUrl)
+          : sourceByUrl.values().next().value;
+        const fieldReference = String(field.reference || field.page || "").trim();
+        const fieldQuote = String(field.quote || "").trim();
+        if (!linkedSource || (!fieldReference && !fieldQuote && !fieldUrl)) return;
+        evidenceBackedFields.push(key);
+        evidence.push({
+          key,
+          label: fieldLabels[key],
+          value: String(field.value).trim(),
+          reference: fieldReference,
+          quote: fieldQuote,
+          sourceUrl: linkedSource.url,
+          sourceTitle: linkedSource.title
+        });
+      });
+
+      const primarySource = sourceByUrl.values().next().value || null;
+      if (primarySource) {
+        sourceLink.href = primarySource.url;
+        sourceLink.textContent = `${primarySource.title} — ${primarySource.url}`;
         sourceLink.classList.remove("hidden");
       } else {
         sourceLink.removeAttribute("href");
-        sourceLink.textContent = "Gemini no devolvió un enlace web válido.";
+        sourceLink.textContent = "Gemini no devolvió una URL HTTPS con título.";
         sourceLink.classList.remove("hidden");
       }
-
-      const fields = response.fields || {};
-      const fieldLabels = { make: "Marca", model: "Modelo", year: "Año", engine: "Motor", details: "Otros datos" };
-      const evidence = Object.keys(fieldLabels).map((key) => {
-        const field = fields[key] || {};
-        if (field.value === null || field.value === undefined || String(field.value).trim() === "") return "";
-        return `${fieldLabels[key]}: ${field.value}\nPágina/sección: ${field.page || "sin indicar"}\nCita: ${field.quote || "sin indicar"}`;
-      }).filter(Boolean);
-      const evidenceBackedFields = Object.keys(fieldLabels).filter((key) => {
-        const field = fields[key] || {};
-        return field.value !== null && field.value !== undefined &&
-          String(field.value).trim() !== "" && String(field.page || "").trim() && String(field.quote || "").trim();
+      sourcesList.replaceChildren();
+      sourceByUrl.forEach(item => {
+        const link = document.createElement("a");
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "block break-all text-xs text-blue-700 underline";
+        link.textContent = `${item.title}${item.manufacturer ? ` (${item.manufacturer})` : ""} — ${item.url}`;
+        sourcesList.appendChild(link);
       });
 
-      this.geminiCandidate = { request, response, fields, source, sourceUrl: sourceUrl?.href || "" };
+      this.geminiCandidate = { request, response, fields, source, sources: [...sourceByUrl.values()], evidence };
       previewTextEl.textContent = [
         `Estado informado por Gemini: ${response.status || "no indicado"}`,
-        `Fabricante/documento: ${source.manufacturer || "no indicado"} / ${source.title || "sin título"}`,
-        ...evidence,
+        `VIN: WMI ${response.vin_breakdown?.wmi?.value || request.vin.slice(0, 3)}; VDS ${response.vin_breakdown?.vds?.value || request.vin.slice(3, 9)}; VIS ${response.vin_breakdown?.vis?.value || request.vin.slice(9, 17)}`,
+        ...evidence.map(item => `${item.label}: ${item.value}\nFuente: ${item.sourceTitle} — ${item.sourceUrl}\n${item.reference ? `Referencia: ${item.reference}\n` : ""}${item.quote ? `Cita: ${item.quote}` : ""}`),
+        response.vin_breakdown?.wmi?.interpretation ? `Interpretación WMI: ${response.vin_breakdown.wmi.interpretation}` : "",
+        response.vin_breakdown?.vds?.interpretation ? `Interpretación VDS: ${response.vin_breakdown.vds.interpretation}` : "",
+        response.vin_breakdown?.vis?.interpretation ? `Interpretación VIS: ${response.vin_breakdown.vis.interpretation}` : "",
         response.notes ? `Notas: ${response.notes}` : ""
       ].filter(Boolean).join("\n\n");
       previewEl.classList.remove("hidden");
       const canApply = ["found", "partial"].includes(String(response.status || "").toLowerCase()) &&
-        sourceUrl?.protocol === "https:" &&
-        Boolean(source.manufacturer && source.title) &&
+        sourceByUrl.size > 0 &&
         evidenceBackedFields.length > 0;
       applyButton.disabled = !canApply;
       retryButton.disabled = false;
@@ -8711,6 +8856,7 @@ Reglas:
       applyButton.disabled = true;
       retryButton.disabled = true;
       sourceLink.classList.add("hidden");
+      sourcesList.replaceChildren();
       this.setGeminiStatus("No se pudo validar la respuesta recibida.");
     }
   }
@@ -8722,35 +8868,57 @@ Reglas:
       return;
     }
     const fields = candidate.fields;
-    const evidence = [];
+    const savedEvidence = [];
     const applyField = (key, inputId, label, validate = value => String(value).trim()) => {
       const field = fields[key] || {};
       if (field.value === null || field.value === undefined || String(field.value).trim() === "") return;
-      if (!field.page || !field.quote) return;
+      const sourceEvidence = candidate.evidence.find(item => item.key === key);
+      if (!sourceEvidence) return;
       const value = validate(field.value);
       if (!value) return;
       const input = document.getElementById(inputId);
       if (input) input.value = value;
-      evidence.push(`${label} — pág./sección ${field.page}: “${String(field.quote).slice(0, 400)}”`);
+      savedEvidence.push(`${label}: ${value} — ${sourceEvidence.sourceTitle} (${sourceEvidence.sourceUrl})${sourceEvidence.reference ? `, ${sourceEvidence.reference}` : ""}${sourceEvidence.quote ? `: “${sourceEvidence.quote.slice(0, 400)}”` : ""}`);
     };
     applyField("make", "valuator-marca-input", "Marca");
     applyField("model", "valuator-vehiculo-input", "Modelo");
     applyField("year", "valuator-anio-input", "Año", value => /^(19|20)\d{2}$/.test(String(value)) ? String(value) : "");
     applyField("engine", "valuator-motor-input", "Motor");
-    applyField("details", "valuator-source-details-input", "Datos complementarios");
-    if (!evidence.length) {
-      this.setGeminiStatus("No se aplicaron datos: cada valor necesita página/sección y cita textual.");
+    if (fields.details?.value) {
+      const sourceEvidence = candidate.evidence.find(item => item.key === "details");
+      if (sourceEvidence) {
+        savedEvidence.push(`Datos complementarios: ${String(fields.details.value).trim()} — ${sourceEvidence.sourceTitle} (${sourceEvidence.sourceUrl})${sourceEvidence.reference ? `, ${sourceEvidence.reference}` : ""}${sourceEvidence.quote ? `: “${sourceEvidence.quote.slice(0, 400)}”` : ""}`);
+      }
+    }
+    if (!savedEvidence.length) {
+      this.setGeminiStatus("No se aplicaron datos: cada valor necesita una fuente HTTPS y referencia, cita o atribución directa a esa fuente.");
       return;
     }
 
     const sourceDetails = [
-      `${candidate.source.manufacturer} — ${candidate.source.title}`,
-      candidate.sourceUrl,
-      ...evidence
+      ...candidate.sources.map(item => `${item.manufacturer ? `${item.manufacturer} — ` : ""}${item.title}: ${item.url}`),
+      ...savedEvidence
     ].join("\n");
     const sourceDetailsInput = document.getElementById("valuator-source-details-input");
     if (sourceDetailsInput) sourceDetailsInput.value = sourceDetails;
     this.readFormInputs();
+    this.verifiedVehicleData = {
+      vin: candidate.request.vin,
+      make: this.marca,
+      model: this.vehiculo,
+      year: this.anio,
+      engine: this.motor,
+      details: String(fields.details?.value || ""),
+      vin_breakdown: candidate.response.vin_breakdown || null,
+      source: candidate.source,
+      sources: candidate.sources,
+      sourceDetails
+    };
+    try {
+      localStorage.setItem(`yonke_verified_vehicle_oem_${candidate.request.vin}`, JSON.stringify(this.verifiedVehicleData));
+    } catch (error) {
+      console.error("No se pudo guardar localmente la referencia OEM verificada:", error);
+    }
     this.calculateOffer();
     this.setGeminiStatus("Datos con evidencia aplicados. La solicitud sigue disponible para pedir otra búsqueda si el enlace no corresponde.");
   }
@@ -8787,10 +8955,20 @@ Reglas:
     const query = params.toString();
     window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
     if (payload.error) throw new Error(payload.error);
-    document.getElementById("valuator-gemini-response").value = payload.text || payload.url || "";
-    this.setGeminiStatus(payload.text
-      ? "Respuesta recibida desde Compartir. Revisa el JSON y la fuente antes de aplicar datos."
-      : "Gemini compartió solo un enlace. Abre la conversación, copia el JSON completo y pégalo aquí.");
+    const request = this.getPendingGeminiRequest();
+    const isDespiece = request?.kind === "despiece";
+    const responseField = document.getElementById(isDespiece ? "valuator-despiece-response" : "valuator-gemini-response");
+    if (responseField) responseField.value = payload.text || payload.url || "";
+    if (isDespiece) {
+      document.getElementById("valuator-manual-despiece-panel")?.classList.remove("hidden");
+      document.getElementById("valuator-despiece-status").textContent = payload.text
+        ? "Respuesta recibida desde Compartir. Valida el JSON y las fuentes antes de cargar piezas."
+        : "Gemini compartió solo un enlace. Copia la respuesta JSON completa o importa el archivo.";
+    } else {
+      this.setGeminiStatus(payload.text
+        ? "Respuesta recibida desde Compartir. Revisa el JSON y la fuente antes de aplicar datos."
+        : "Gemini compartió solo un enlace. Abre la conversación, copia el JSON completo y pégalo aquí.");
+    }
   }
 
   // --- CAPTURA DE FOTOS EN LAS 5 ZONAS CLAVE ---
@@ -8934,8 +9112,382 @@ Reglas:
     if (diagnosis) diagnosis.textContent = "";
   }
 
+  getDespieceContextKey() {
+    return JSON.stringify({
+      make: this.marca,
+      model: this.vehiculo,
+      year: this.anio,
+      engine: this.motor,
+      vin: this.vin,
+      failures: this.fallas
+    });
+  }
+
+  getVerifiedVehicleData(vin) {
+    if (this.verifiedVehicleData?.vin === vin) return this.verifiedVehicleData;
+    try {
+      const cached = localStorage.getItem(`yonke_verified_vehicle_oem_${vin}`);
+      const verified = cached ? JSON.parse(cached) : null;
+      return verified?.vin === vin ? verified : null;
+    } catch (error) {
+      console.error("No se pudo leer la referencia OEM verificada guardada:", error);
+      return null;
+    }
+  }
+
+  buildGeminiDespiecePrompt(request) {
+    const verified = request.verifiedVehicleData;
+    const vehicleDetails = [
+      `Marca: ${request.make || "sin dato"}`,
+      `Vehículo/submarca: ${request.model || "sin dato"}`,
+      `Año modelo: ${request.year || "sin dato"}`,
+      `Motor: ${request.engine || "sin dato"}`,
+      `VIN: ${request.vin}`,
+      `Desglose VIN previamente validado: ${verified?.vin_breakdown ? JSON.stringify(verified.vin_breakdown) : "no disponible"}`
+    ].join("\n");
+    const verifiedDetails = verified
+      ? `Datos OEM aceptados previamente por el usuario:\n${JSON.stringify({
+        details: verified.details,
+        sources: verified.sources,
+        sourceDetails: verified.sourceDetails
+      })}`
+      : "No hay una respuesta OEM verificada previamente para este VIN; verifica los datos del vehículo con fuentes técnicas antes de afirmar compatibilidad.";
+
+    return `Genera un despiece técnico exhaustivo para un vehículo del mercado mexicano usando búsqueda web. No uses la API de Gemini ni solicites que YonkePOS ejecute llamadas automáticas.
+
+DATOS DEL VEHÍCULO:
+${vehicleDetails}
+${verifiedDetails}
+
+FALLAS, DAÑOS Y OBSERVACIONES DE INSPECCIÓN:
+${request.failures || "No se reportaron fallas; no marques piezas dañadas sin evidencia."}
+
+FUENTES Y CONTRASTE:
+- Prioriza manuales OEM de taller/servicio y propietario, catálogos/diagramas de partes originales, fichas técnicas y documentación técnica oficial del fabricante. Puedes contrastar catálogos técnicos confiables de la generación/motor, aun si el documento OEM está archivado fuera del dominio comercial actual.
+- No uses foros, blogs, redes sociales, anuncios ni marketplaces para justificar especificaciones, compatibilidad o que una pieza equipa el vehículo.
+- Consulta y compara varias fuentes técnicas cuando una sola no cubra la lista; consolida solo hallazgos compatibles. Documenta en "notes" cualquier conflicto de versión, mercado, año, motor o VIN; no inventes la decodificación del VDS.
+- Los marketplaces y sitios de venta pueden usarse EXCLUSIVAMENTE para precio/demanda de mercado de una pieza usada. Para cada elemento de despiece busca el precio de referencia individual de pieza original OEM usada (no nueva, no genérica, no alternativa ni reconstruida) en el mercado digital de México. Cada elemento debe incluir su propio precio, URL directa de referencia y texto breve identificador del anuncio; no reutilices un precio de conjunto o de otra pieza.
+- Asigna demanda individual "Alta", "Media" o "Baja". Fundamenta la estimación en señales observables de disponibilidad/interés cuando sea posible; no inventes volúmenes o búsquedas mensuales.
+
+REGLAS DE DESPIECE Y DAÑO:
+- Incluye piezas OEM instaladas en la configuración documentada y que sean desmontables/vendibles, con una entrada individual por cada pieza y precio/demanda propios.
+- No agrupes pares o conjuntos (salvo un juego indivisible vendido habitualmente como unidad, que debe identificarse claramente). Separa izquierda/derecha: por ejemplo, cada amortiguador, disco, tambor, cáliper, horquilla, salpicadera, puerta, faro, calavera, rin y módulo por su lado/posición. No uses "par", "juego", "kit" o "conjunto" para esconder componentes separados. Un juego de asientos puede ser una sola unidad solo si se cotiza realmente como juego completo; si se puede vender por separado, desglósalo.
+- Separa los componentes específicos de configuración (motor, transmisión, clúster, rines/medidas, módulos y ECU) de piezas comunes/estructurales/suspensión/frenos/interiores (amortiguadores, discos/tambores, puertas, salpicaderas, cofre, calaveras, asientos). Describe la configuración/compatibilidad exacta o indica que no se pudo confirmar.
+- Contrasta las fallas/daños reportados con cada componente. Marca "daniada": true solo cuando el reporte afecte directamente la pieza o exista evidencia clara; usa "observacion_dano" para explicar el vínculo. Si el daño no puede determinarse, marca false y advierte que requiere inspección física.
+- No sustituyas faltantes con listas genéricas o precargadas. Si no se puede confirmar una pieza, no la incluyas y explica la limitación en "notes".
+
+Devuelve únicamente JSON válido, sin Markdown, con esta estructura:
+{
+  "request_id": "${request.requestId}",
+  "vin": "${request.vin}",
+  "market": "Mexico",
+  "status": "found | partial | not_found",
+  "vin_breakdown": {
+    "wmi": { "value": "${request.vin.slice(0, 3)}", "interpretation": null, "reference": null },
+    "vds": { "value": "${request.vin.slice(3, 9)}", "interpretation": null, "reference": null },
+    "vis": { "value": "${request.vin.slice(9, 17)}", "model_year_code": "${request.vin.slice(9, 10)}", "assembly_plant_code": "${request.vin.slice(10, 11)}", "interpretation": null, "reference": null }
+  },
+  "sources": [{ "title": "documento técnico usado para compatibilidad", "url": "https://..." }],
+  "parts": [
+    {
+      "pieza": "Nombre individual y lado/posición si aplica",
+      "demanda": "Alta | Media | Baja",
+      "busquedas_info": "Evidencia cualitativa de disponibilidad/interés; sin cifras inventadas",
+      "demanda_referencia": "Breve fundamento o referencia",
+      "precio_mercado": 0,
+      "precio_referencia": "Descripción breve del anuncio de pieza original usada y MXN",
+      "precio_fuente_url": "https://enlace-directo-al-anuncio-usado",
+      "compatibilidad": "OEM, versión/motor/años o advertencia explícita si no se confirmó",
+      "daniada": false,
+      "observacion_dano": "",
+      "imagen_url": "",
+      "imagen_fuente_url": ""
+    }
+  ],
+  "notes": ""
+}
+
+Cada pieza incluida debe tener demanda válida, precio MXN numérico mayor que cero, precio_referencia, URL HTTPS de su propio anuncio de pieza OEM usada y compatibilidad. "not_found" solo si no existe respaldo técnico y de mercado suficiente; "partial" si solo parte del despiece pudo verificarse. No inventes datos para llenar el esquema.`;
+  }
+
+  async startManualGeminiDespiece() {
+    this.readFormInputs();
+    const panel = document.getElementById("valuator-manual-despiece-panel");
+    const status = document.getElementById("valuator-despiece-status");
+    const promptField = document.getElementById("valuator-despiece-prompt");
+    const vin = String(this.vin || "").replace(/[\s-]/g, "").toUpperCase();
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) {
+      if (status) status.textContent = "Ingresa un VIN válido de 17 caracteres antes de solicitar el despiece.";
+      panel?.classList.remove("hidden");
+      document.getElementById("valuator-vin-input")?.focus();
+      return;
+    }
+
+    const contextKey = this.getDespieceContextKey();
+    if (this.currentPiecesContext !== contextKey) {
+      this.currentPiecesList = [];
+      this.currentPiecesContext = "";
+      this.damagedPieceIndexes.clear();
+      const dealPriceInput = document.getElementById("valuator-deal-price");
+      if (dealPriceInput) dealPriceInput.value = "";
+      this.renderChecklist();
+      this.calculateOffer();
+    }
+
+    const request = {
+      kind: "despiece",
+      requestId: this.createGeminiRequestId(),
+      vin,
+      make: this.marca,
+      model: this.vehiculo,
+      year: this.anio,
+      engine: this.motor,
+      failures: this.fallas,
+      contextKey,
+      verifiedVehicleData: this.getVerifiedVehicleData(vin)
+    };
+    try {
+      localStorage.setItem("yonke_gemini_oem_request", JSON.stringify(request));
+    } catch (error) {
+      if (status) status.textContent = `No se pudo guardar la solicitud necesaria para validar la respuesta: ${error.message || error}`;
+      panel?.classList.remove("hidden");
+      return;
+    }
+
+    const prompt = this.buildGeminiDespiecePrompt(request);
+    if (promptField) {
+      promptField.value = prompt;
+      promptField.classList.remove("hidden");
+    }
+    panel?.classList.remove("hidden");
+    this.geminiDespieceCandidate = null;
+    const applyButton = document.getElementById("valuator-despiece-apply-btn");
+    if (applyButton) applyButton.disabled = true;
+    const review = document.getElementById("valuator-despiece-review");
+    review?.classList.add("hidden");
+
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Despiece OEM YonkePOS", text: prompt });
+        if (status) status.textContent = "Prompt compartido. Envíalo a Gemini con búsqueda web y comparte su respuesta JSON de vuelta.";
+        return;
+      }
+    } catch (error) {
+      if (error.name === "AbortError") {
+        if (status) status.textContent = "Se canceló Compartir. El prompt permanece visible para copiarlo manualmente.";
+        return;
+      }
+      console.error("No se pudo abrir Compartir para el prompt de despiece:", error);
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Portapapeles no disponible.");
+      await navigator.clipboard.writeText(prompt);
+      if (status) status.textContent = "Prompt copiado. Pégalo en Gemini y luego comparte o importa la respuesta JSON.";
+    } catch (error) {
+      console.error("No se pudo copiar el prompt de despiece:", error);
+      if (status) status.textContent = `No se pudo copiar automáticamente. Selecciona el prompt visible para copiarlo: ${error.message || error}`;
+    }
+  }
+
+  parseGeminiDespieceResponse() {
+    const responseField = document.getElementById("valuator-despiece-response");
+    const raw = String(responseField?.value || "").trim();
+    if (!raw) throw new Error("Pega, comparte o importa la respuesta JSON de Gemini.");
+    let response;
+    try {
+      response = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+    } catch (error) {
+      throw new Error("La respuesta no es JSON válido. Pide a Gemini que reenvíe únicamente el objeto JSON solicitado.");
+    }
+    const request = this.getPendingGeminiRequest();
+    if (!request || request.kind !== "despiece") throw new Error("No hay una solicitud de despiece pendiente. Genera primero el prompt desde el VIN.");
+    if (response.request_id !== request.requestId) throw new Error("El ID de solicitud no coincide; esta respuesta pertenece a otra búsqueda.");
+    if (String(response.vin || "").replace(/[\s-]/g, "").toUpperCase() !== request.vin) throw new Error("El VIN devuelto no coincide con el VIN consultado.");
+    if (String(response.market || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() !== "mexico") {
+      throw new Error("Gemini no confirmó el mercado mexicano.");
+    }
+    if (request.contextKey !== this.getDespieceContextKey()) throw new Error("Cambió la identidad o las fallas del vehículo desde que se generó el prompt. Genera un prompt nuevo.");
+    if (response.status === "not_found") return { request, response, sources: [], parts: [] };
+    if (!["found", "partial"].includes(response.status)) throw new Error("El estado debe ser found, partial o not_found.");
+    const vinBreakdown = response.vin_breakdown || {};
+    for (const [part, expected] of Object.entries({
+      wmi: request.vin.slice(0, 3),
+      vds: request.vin.slice(3, 9),
+      vis: request.vin.slice(9, 17)
+    })) {
+      const reported = String(vinBreakdown[part]?.value || "").toUpperCase();
+      if (reported && reported !== expected) throw new Error(`El desglose ${part.toUpperCase()} no coincide con las posiciones del VIN.`);
+    }
+    if (vinBreakdown.vis?.model_year_code && String(vinBreakdown.vis.model_year_code).toUpperCase() !== request.vin.slice(9, 10)) {
+      throw new Error("El código de año-modelo no coincide con la posición 10 del VIN.");
+    }
+    if (vinBreakdown.vis?.assembly_plant_code && String(vinBreakdown.vis.assembly_plant_code).toUpperCase() !== request.vin.slice(10, 11)) {
+      throw new Error("El código de planta no coincide con la posición 11 del VIN.");
+    }
+
+    const rawSources = Array.isArray(response.sources) ? response.sources : [];
+    const sources = rawSources.map(source => {
+      let url;
+      try {
+        url = new URL(String(source?.url || ""));
+      } catch (error) {
+        throw new Error("Cada fuente técnica debe tener una URL HTTPS válida y un título.");
+      }
+      if (url.protocol !== "https:" || !String(source?.title || "").trim()) {
+        throw new Error("Cada fuente técnica debe tener una URL HTTPS válida y un título.");
+      }
+      return { title: String(source.title).trim(), url: url.href };
+    });
+    if (!sources.length) throw new Error("La respuesta no contiene fuentes técnicas. No se cargarán piezas sin referencias.");
+    const rawParts = Array.isArray(response.parts) ? response.parts : [];
+    if (!rawParts.length) throw new Error("No hay piezas verificadas para cargar. No se usará una lista precargada.");
+
+    const seenParts = new Set();
+    const parts = rawParts.map((part, index) => {
+      const name = String(part?.pieza || "").trim();
+      if (!name) throw new Error(`La pieza ${index + 1} no tiene nombre.`);
+      const normalizedName = name.toLocaleLowerCase();
+      if (seenParts.has(normalizedName)) throw new Error(`La pieza "${name}" está duplicada; distingue lado/posición o elimina el duplicado.`);
+      seenParts.add(normalizedName);
+      if (!["Alta", "Media", "Baja"].includes(part.demanda)) throw new Error(`"${name}" debe tener demanda Alta, Media o Baja.`);
+      const price = Number(part.precio_mercado);
+      if (!Number.isFinite(price) || price <= 0) throw new Error(`"${name}" no tiene precio de pieza usada mayor que cero.`);
+      let priceUrl;
+      try {
+        priceUrl = new URL(String(part.precio_fuente_url || ""));
+      } catch (error) {
+        throw new Error(`"${name}" necesita una URL HTTPS individual para verificar su precio de pieza usada.`);
+      }
+      if (priceUrl.protocol !== "https:" || !String(part.precio_referencia || "").trim()) {
+        throw new Error(`"${name}" necesita una referencia de anuncio y URL HTTPS de su propia pieza OEM usada.`);
+      }
+      if (typeof part.daniada !== "boolean") throw new Error(`"${name}" debe indicar daniada como true o false.`);
+      if (part.daniada && !String(part.observacion_dano || "").trim()) throw new Error(`"${name}" está marcada dañada pero no explica qué falla reportada la afecta.`);
+      const compatibility = String(part.compatibilidad || "").trim();
+      if (!compatibility) throw new Error(`"${name}" necesita indicar su compatibilidad o por qué no pudo confirmarse.`);
+      const safeUrl = value => {
+        try {
+          const parsed = new URL(String(value || ""));
+          return parsed.protocol === "https:" ? parsed.href : "";
+        } catch (error) {
+          return "";
+        }
+      };
+      return {
+        id: index,
+        pieza: name,
+        demanda: part.demanda,
+        busquedas_info: String(part.busquedas_info || `Demanda ${part.demanda}`),
+        demanda_referencia: String(part.demanda_referencia || ""),
+        precio_mercado: price,
+        precio_referencia: String(part.precio_referencia).trim(),
+        precio_fuente_url: priceUrl.href,
+        compatibilidad: compatibility,
+        daniada: part.daniada,
+        observacion_dano: String(part.observacion_dano || ""),
+        imagen_url: safeUrl(part.imagen_url),
+        imagen_fuente_url: safeUrl(part.imagen_fuente_url),
+        variantes: []
+      };
+    });
+    return { request, response, sources, parts };
+  }
+
+  reviewGeminiDespieceResponse() {
+    const review = document.getElementById("valuator-despiece-review");
+    const summary = document.getElementById("valuator-despiece-review-summary");
+    const sourcesContainer = document.getElementById("valuator-despiece-sources");
+    const applyButton = document.getElementById("valuator-despiece-apply-btn");
+    try {
+      const candidate = this.parseGeminiDespieceResponse();
+      this.geminiDespieceCandidate = candidate;
+      summary.textContent = candidate.response.status === "not_found"
+        ? `Gemini no encontró piezas con respaldo suficiente. No se cargará ninguna lista genérica. ${candidate.response.notes || ""}`
+        : `Respuesta ${candidate.response.status}: ${candidate.parts.length} piezas con demanda, precio y referencia individual. Daños marcados: ${candidate.parts.filter(part => part.daniada).length}. ${candidate.response.notes || ""}`;
+      sourcesContainer.replaceChildren();
+      candidate.sources.forEach(source => {
+        const link = document.createElement("a");
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "block break-all text-xs text-blue-700 underline";
+        link.textContent = `${source.title} — ${source.url}`;
+        sourcesContainer.appendChild(link);
+      });
+      candidate.parts.forEach(part => {
+        const link = document.createElement("a");
+        link.href = part.precio_fuente_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className = "block break-all text-xs text-emerald-700 underline";
+        link.textContent = `${part.pieza}: $${part.precio_mercado.toLocaleString()} MXN (${part.demanda}) — ${part.precio_referencia}`;
+        sourcesContainer.appendChild(link);
+      });
+      review.classList.remove("hidden");
+      applyButton.disabled = !["found", "partial"].includes(String(candidate.response.status || "").toLowerCase());
+      document.getElementById("valuator-despiece-status").textContent = applyButton.disabled
+        ? "La respuesta no encontró datos suficientes; no se aplicarán piezas."
+        : "Respuesta validada. Revisa las fuentes y confirma para actualizar el checklist y la oferta.";
+    } catch (error) {
+      this.geminiDespieceCandidate = null;
+      review.classList.remove("hidden");
+      summary.textContent = error.message || String(error);
+      sourcesContainer.replaceChildren();
+      applyButton.disabled = true;
+      document.getElementById("valuator-despiece-status").textContent = "No se pudo validar el despiece; no se aplicaron cambios.";
+    }
+  }
+
+  applyGeminiDespieceResponse() {
+    const candidate = this.geminiDespieceCandidate;
+    if (!candidate || candidate.request.contextKey !== this.getDespieceContextKey()) {
+      document.getElementById("valuator-despiece-status").textContent = "El vehículo cambió desde que se revisó esta respuesta. Genera un prompt nuevo.";
+      return;
+    }
+    this.currentPiecesList = candidate.parts;
+    this.currentPiecesContext = candidate.request.contextKey;
+    this.damagedPieceIndexes = new Set(candidate.parts.reduce((indexes, part, index) => {
+      if (part.daniada) indexes.push(index);
+      return indexes;
+    }, []));
+    this.despieceSourceDetails = candidate.sources.map(source => `${source.title}: ${source.url}`).join("\n");
+    const dealPriceInput = document.getElementById("valuator-deal-price");
+    if (dealPriceInput) dealPriceInput.value = "";
+    this.renderChecklist();
+    this.calculateOffer();
+    const diagnosis = document.getElementById("valuator-ai-diagnosis-result");
+    if (diagnosis) {
+      diagnosis.textContent = `Despiece importado desde respuesta Gemini: ${candidate.parts.length} piezas; ${this.damagedPieceIndexes.size} marcadas con daño. Fuentes técnicas enlazadas en la revisión.`;
+      diagnosis.classList.remove("hidden");
+    }
+    document.getElementById("valuator-despiece-status").textContent = "Despiece cargado. La oferta usa las piezas sanas de demanda Alta y Media; revisa daños y referencias antes de cerrar el trato.";
+  }
+
+  async loadGeminiDespieceFile(event) {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!["application/json", "text/plain"].includes(file.type) && !/\.(json|txt)$/i.test(file.name)) {
+      document.getElementById("valuator-despiece-status").textContent = "Elige un archivo JSON o TXT.";
+      return;
+    }
+    if (file.size > 1048576) {
+      document.getElementById("valuator-despiece-status").textContent = "El archivo excede el límite de 1 MB.";
+      return;
+    }
+    try {
+      document.getElementById("valuator-despiece-response").value = await file.text();
+      document.getElementById("valuator-despiece-status").textContent = "Archivo cargado. Valida las piezas, precios y fuentes antes de aplicarlo.";
+    } catch (error) {
+      console.error("No se pudo leer el archivo de despiece:", error);
+      document.getElementById("valuator-despiece-status").textContent = `No se pudo leer el archivo: ${error.message || error}`;
+    }
+  }
+
   // --- GENERACIÓN DEL DESPIECE CON IA (MANUALES OEM OFICIALES) ---
   async generateDespieceWithAI(interactive = true) {
+    return this.startManualGeminiDespiece();
+
     this.readFormInputs();
     const dealPriceInput = document.getElementById("valuator-deal-price");
     if (dealPriceInput) dealPriceInput.value = "";
@@ -10507,7 +11059,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (!this.currentPiecesList || this.currentPiecesList.length === 0) {
       container.innerHTML = `
         <div class="p-6 text-center text-slate-400 text-xs">
-          Pulsa "Despiece Técnico e Inspección IA" para cargar las piezas del vehículo.
+          Usa "Despiece Técnico OEM" para preparar una búsqueda manual en Gemini e importar las piezas verificadas.
         </div>
       `;
       return;
@@ -10526,6 +11078,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       };
       const imageUrl = escapeHtml(safeHttpsUrl(item.imagen_url));
       const imageSourceUrl = escapeHtml(safeHttpsUrl(item.imagen_fuente_url));
+      const priceSourceUrl = escapeHtml(safeHttpsUrl(item.precio_fuente_url));
       const variants = (item.variantes || []).map((variant, variantIdx) => `
         <label class="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
           <input type="checkbox" ${item.varianteSeleccionada === variantIdx ? "checked" : ""}
@@ -10583,6 +11136,10 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               <div class="text-[11px] mt-0.5 ${isDamaged ? 'text-rose-600 font-bold' : 'text-slate-500'}">
                 ${isDamaged ? '⚠️ Dañada / Inservible (Excluida de la oferta)' : escapeHtml(item.busquedas_info)}
               </div>
+              ${item.demanda_referencia ? `<div class="mt-1 text-[10px] text-slate-500">Referencia demanda: ${escapeHtml(item.demanda_referencia)}</div>` : ""}
+              ${item.compatibilidad ? `<div class="mt-1 text-[10px] text-slate-500">Compatibilidad: ${escapeHtml(item.compatibilidad)}</div>` : ""}
+              ${isDamaged && item.observacion_dano ? `<div class="mt-1 text-[10px] font-semibold text-rose-700">Daño reportado: ${escapeHtml(item.observacion_dano)}</div>` : ""}
+              ${priceSourceUrl ? `<a href="${priceSourceUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="mt-1 inline-block text-[10px] text-blue-700 underline">Referencia de precio usado: ${escapeHtml(item.precio_referencia || "ver anuncio")}</a>` : ""}
               ${variants ? `<fieldset class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200" onclick="event.stopPropagation()"><legend class="px-1 text-[10px] font-bold text-slate-500">Variantes OEM: selecciona la correcta</legend><div class="space-y-1">${variants}</div></fieldset>` : ""}
               ${imageSourceUrl ? `<a href="${imageSourceUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="mt-1 inline-block text-[9px] text-blue-600 underline">Fuente de imagen: ${escapeHtml(item.imagen_tipo || "OEM")}</a>` : ""}
             </div>
@@ -10656,14 +11213,11 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.readFormInputs();
     const model = this.currentModelName || `${this.marca} ${this.vehiculo} ${this.anio} ${this.motor}`.trim();
 
-    // 0. Asegurar que exista catálogo de despiece para este vehículo
-    if (!this.currentPiecesList || this.currentPiecesList.length === 0) {
-      this.currentPiecesList = this.generateOfficialOEMDespiece(this.marca, this.vehiculo, this.anio, this.motor, this.fallas);
-      this.damagedPieceIndexes.clear();
-      this.currentPiecesList.forEach((item, idx) => {
-        if (item.daniada) this.damagedPieceIndexes.add(idx);
-      });
-      this.calculateOffer();
+    if (!this.currentPiecesList.length || this.currentPiecesContext !== this.getDespieceContextKey()) {
+      alert("Primero genera el prompt, importa una respuesta JSON de Gemini y cárgala al checklist. No se usará una lista precargada.");
+      document.getElementById("valuator-manual-despiece-panel")?.classList.remove("hidden");
+      document.getElementById("valuator-despiece-status").textContent = "No se puede registrar el vehículo sin un despiece importado y vinculado a sus datos actuales.";
+      return;
     }
 
     // 1. Obtener costo de compra pactado
@@ -10822,6 +11376,10 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
   async completeBuyAndRegister(costoCompra) {
     this.readFormInputs();
     const model = this.currentModelName || `${this.marca} ${this.vehiculo} ${this.anio} ${this.motor}`.trim();
+    if (!this.currentPiecesList.length || this.currentPiecesContext !== this.getDespieceContextKey()) {
+      alert("No hay un despiece importado válido para este vehículo. No se registró ningún dato.");
+      return;
+    }
     if (!window.yonkeSupabaseClient || !navigator.onLine) {
       alert("Conecta el dispositivo a internet antes de cerrar el trato para confirmar el guardado del vehículo y sus piezas.");
       return;
@@ -10856,7 +11414,11 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         vin: vinInput,
         foto_principal: mainPhoto,
         fotos: uniqueVehiclePhotos,
-        notas: `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}${this.vehicleSourceDetails ? `. Fuente de datos consultada: ${this.vehicleSourceDetails}` : ""}`
+        notas: [
+          `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}`,
+          this.vehicleSourceDetails ? `Datos OEM del vehículo: ${this.vehicleSourceDetails}` : "",
+          this.despieceSourceDetails ? `Fuentes técnicas del despiece: ${this.despieceSourceDetails}` : ""
+        ].filter(Boolean).join("\n")
       });
       if (newVehicle?._cloudSave) cloudSaves.push(newVehicle._cloudSave);
     }
@@ -10899,7 +11461,14 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
             costo: costoUnitario,
             demanda: item.demanda || "Media",
             compatibilidad: item.compatibilidad || `Manual OEM ${this.marca}: compatible con plataforma de ${this.vehiculo}`,
-            observacion: `Inspección In-Situ: Pieza sana. Color vehículo: ${colorFinal}. Demanda: ${item.demanda || 'Media'}`,
+            observacion: [
+              `Inspección In-Situ: Pieza sana. Color vehículo: ${colorFinal}. Demanda: ${item.demanda}.`,
+              item.busquedas_info || "",
+              item.demanda_referencia ? `Referencia de demanda: ${item.demanda_referencia}` : "",
+              item.precio_referencia ? `Precio referencial OEM usado: $${precioBase} MXN; ${item.precio_referencia}` : "",
+              item.precio_fuente_url ? `Fuente precio: ${item.precio_fuente_url}` : "",
+              item.observacion_dano || ""
+            ].filter(Boolean).join(" "),
             fotos: mainPhoto ? [mainPhoto] : [],
             ubicacion_patio: `En carrocería ${model}`
           });

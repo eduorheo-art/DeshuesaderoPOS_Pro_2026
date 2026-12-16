@@ -1,6 +1,6 @@
 // service-worker.js - Caché, PWA offline y Background Sync de cola
-const CACHE_NAME = "yonke-pos-cache-v8";
-const SHARED_RESPONSE_LIMIT = 262144;
+const CACHE_NAME = "yonke-pos-cache-v9";
+const SHARED_RESPONSE_LIMIT = 1048576;
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -33,14 +33,14 @@ async function receiveGeminiShare(request) {
       if (!isTextFile) {
         payload.error = "Solo se aceptan respuestas JSON o TXT.";
       } else if (file.size > SHARED_RESPONSE_LIMIT) {
-        payload.error = "El archivo compartido excede el límite de 256 KB.";
+        payload.error = "El archivo compartido excede el límite de 1 MB.";
       } else {
         payload.fileName = file.name || "";
         payload.text = await file.text();
       }
-    } else if (payload.text.length > SHARED_RESPONSE_LIMIT) {
+    } else if (new Blob([payload.text]).size > SHARED_RESPONSE_LIMIT) {
       payload.text = "";
-      payload.error = "El texto compartido excede el límite de 256 KB.";
+      payload.error = "El texto compartido excede el límite de 1 MB.";
     }
   } catch (error) {
     payload.error = `No se pudo leer el contenido compartido: ${error.message || error}`;
