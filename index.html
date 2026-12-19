@@ -8608,6 +8608,7 @@ Reglas:
 - No uses foros, blogs, redes sociales, sitios de anuncios, marketplaces ni contenido generado por usuarios para sustentar especificaciones. No uses NHTSA como autoridad técnica para este vehículo mexicano.
 - Descompón el VIN según ISO 3779: WMI posiciones 1-3 (fabricante/origen; por ejemplo KL1 se asocia a GM Korea, pero confirma esa interpretación con una fuente fiable), VDS posiciones 4-9 y VIS posiciones 10-17. Examina posición 10 como código de año-modelo y posición 11 como planta de ensamble. No atribuyas significado a caracteres VDS ni decodifiques año/planta sin una tabla fiable del fabricante o documentación técnica; explica qué se pudo y qué no se pudo validar en vin_breakdown.
 - Usa el desglose para comprobar coherencia y orientar la búsqueda hacia plataforma, generación y motor correctos; no exijas que un manual o ficha técnica mencione el VIN exacto.
+- En "fields.details.value" resume también la configuración/equipamiento de fábrica documentado (transmisión, dirección hidráulica/eléctrica/mecánica, A/C, vidrios, bolsas de aire, frenos/ABS, código de motor y plataforma) para que sirva de base directa al despiece.
 - Busca y compara varias fuentes técnicas confiables si una sola no cubre todos los campos. Consolida sus hallazgos solo si son compatibles. Si existe una discrepancia relevante, prioriza la fuente más sólida y documenta claramente el conflicto y la razón en notes; no ocultes ni resuelvas con una suposición.
 - No inventes ni infieras datos. Usa null únicamente en campos sin respaldo suficiente.
 - Devuelve status "found" si la información solicitada está respaldada en conjunto; "partial" si se confirma al menos un campo pero faltan otros, incluso si no hay paginación o identificación VIN individual; "not_found" solo si no existe respaldo técnico fiable para ningún campo.
@@ -9163,7 +9164,15 @@ ${prevBase}
 Fallas/Daños: ${request.failures || "Sin fallas reportadas."}
 
 DIVISIÓN INTERNA DE CARGA (EN ESTE MISMO TURNO):
-1) FASE A - LISTA AMPLIA DEL DESPIECE: Con base en el VIN y la configuración documentada del fabricante (marca, modelo, año, motor, transmisión y equipo de fábrica), arma primero una lista amplia y completa de piezas OEM desmontables y vendibles (tren motriz, enfriamiento, eléctrico/módulos, suspensión, frenos, carrocería e interior), excluyendo lo que no equipe de fábrica. Separa cada lado/posición (izq/der, del/tras). Prohibido bloquearte o devolver lista vacía/nula si falta un dato previo: investiga en fuentes técnicas y entrega el despiece.
+1) FASE A - LISTA AMPLIA DEL DESPIECE (7 SISTEMAS): Con base en el VIN y la configuración documentada del fabricante (marca, modelo, año, motor, transmisión y equipo de fábrica), arma primero una lista amplia y exhaustiva (típico 55 a 80+ piezas reales) recorriendo los 7 sistemas completos, separando cada lado/posición (izq/der, del/tras) y excluyendo solo lo que no equipe de fábrica:
+   - S1 Motor/periféricos: motor completo, cabeza, múltiples admisión/escape, cuerpo aceleración, riel/inyectores, bobina/cables, sensores (CKP/CMP/MAP/MAF/O2), alternador, marcha, soportes motor/caja.
+   - S2 Transmisión/tren motriz: transmisión/caja, clutch/volante o turbina, palanca/chicotes, flechas/semiejes del izq/der.
+   - S3 Enfriamiento/A-C/combustible: radiador, motoventilador, depósito anticongelante, compresor/condensador A/C (si equipa), bomba gasolina, tanque, catalizador/escape.
+   - S4 Suspensión/dirección: amortiguadores del/tras izq/der, resortes, horquillas izq/der, mangos/mazas izq/der, puente/eje trasero, barra estabilizadora, cremallera, columna dirección.
+   - S5 Frenos: discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba frenos, booster, módulo ABS (si equipa).
+   - S6 Eléctrico/módulos: ECU, caja fusibles/BCM, clúster, motor limpiaparabrisas, switch encendido/llave, arnés.
+   - S7 Carrocería/cristales/interior: cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y trasero (o sala completa), viseras izq/der, tablero, volante, bolsas de aire (si equipa), cinturones, rines.
+   Prohibido bloquearte o devolver lista corta/vacía/nula: investiga en fuentes técnicas y entrega el despiece completo.
 2) FASE B - PRECIOS Y VALIDACIÓN: Con la lista ya armada, busca y cotiza cada pieza.
 3) FASE C - SALIDA: Entrega únicamente JSON válido comprimido.
 
@@ -9374,6 +9383,8 @@ Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_ref
           return "";
         }
       };
+      const precioIndividual = Number(part.precio_individual) > 0 ? Number(part.precio_individual) : price;
+      const precioConjunto = Number(part.precio_conjunto) > 0 ? Number(part.precio_conjunto) : 0;
       return {
         id: index,
         pieza: name,
@@ -9381,6 +9392,9 @@ Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_ref
         busquedas_info: String(part.busquedas_info || `Demanda ${part.demanda}`),
         demanda_referencia: String(part.demanda_referencia || ""),
         precio_mercado: price,
+        precio_individual: precioIndividual,
+        precio_conjunto: precioConjunto,
+        modo_venta: "individual",
         precio_referencia: String(part.precio_referencia).trim(),
         precio_fuente_url: priceUrl.href,
         compatibilidad: compatibility,
@@ -11064,6 +11078,18 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.calculateOffer();
   }
 
+  togglePieceSaleMode(idx, mode) {
+    const item = this.currentPiecesList[idx];
+    if (!item) return;
+    const useBundle = mode === "conjunto" && Number(item.precio_conjunto) > 0;
+    item.modo_venta = useBundle ? "conjunto" : "individual";
+    item.precio_mercado = useBundle
+      ? Number(item.precio_conjunto)
+      : (Number(item.precio_individual) > 0 ? Number(item.precio_individual) : item.precio_mercado);
+    this.renderChecklist();
+    this.calculateOffer();
+  }
+
   // --- RENDERIZADO DEL CHECKLIST CON DEMANDA Y BÚSQUEDAS DIGITALES ---
   renderChecklist() {
     const container = document.getElementById("valuator-checklist-container");
@@ -11111,6 +11137,20 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         </label>
       `).join("");
 
+      const hasBundleOption = Number(item.precio_conjunto) > 0 && Number(item.precio_conjunto) !== Number(item.precio_individual || item.precio_mercado);
+      const saleMode = item.modo_venta === "conjunto" && hasBundleOption ? "conjunto" : "individual";
+      const saleModeSelect = hasBundleOption ? `
+        <select
+          aria-label="Modo de venta de ${pieceName}"
+          onclick="event.stopPropagation()"
+          onchange="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, this.value)"
+          class="text-[10px] px-2 py-1 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 font-bold cursor-pointer"
+        >
+          <option value="individual" ${saleMode === "individual" ? "selected" : ""}>Individual ($${Number(item.precio_individual || item.precio_mercado).toLocaleString()})</option>
+          <option value="conjunto" ${saleMode === "conjunto" ? "selected" : ""}>Conjunto ($${Number(item.precio_conjunto).toLocaleString()})</option>
+        </select>
+      ` : "";
+
       // Colores de badge según demanda
       let demandaBadgeClass = "bg-slate-100 text-slate-700 border-slate-300";
       if (item.demanda === "Alta") {
@@ -11149,6 +11189,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
                   <option value="Media" ${item.demanda === "Media" ? "selected" : ""}>Media</option>
                   <option value="Baja" ${item.demanda === "Baja" ? "selected" : ""}>Baja</option>
                 </select>
+                ${saleModeSelect}
               </div>
               <div class="text-[11px] mt-0.5 ${isDamaged ? 'text-rose-600 font-bold' : 'text-slate-500'}">
                 ${isDamaged ? '⚠️ Dañada / Inservible (Excluida de la oferta)' : escapeHtml(item.busquedas_info)}
