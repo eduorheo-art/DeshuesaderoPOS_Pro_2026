@@ -839,6 +839,39 @@
       </div>
       
       <div class="space-y-5 mb-6">
+        <div class="relative">
+          <input
+            id="sales-filter-pieza"
+            type="text"
+            list="sales-filter-pieza-options"
+            autocomplete="off"
+            placeholder="Buscar pieza en inventario (ej. vidrio puerta, sensor ckp, facia)..."
+            class="w-full py-2.5 pl-3 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <button
+            id="sales-filter-pieza-clear"
+            type="button"
+            onclick="window.salesManager?.clearPiezaSearch()"
+            title="Limpiar búsqueda"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded"
+          >✕</button>
+          <datalist id="sales-filter-pieza-options"></datalist>
+        </div>
+
+        <section id="sales-global-search-results" class="hidden" aria-label="Resultados de búsqueda de piezas">
+          <div class="flex items-center justify-between mb-3">
+            <h3 id="sales-global-search-heading" class="sales-step-heading m-0">Resultados de búsqueda</h3>
+            <button
+              type="button"
+              onclick="window.salesManager?.clearPiezaSearch()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-xs rounded-xl shadow-sm transition active:scale-95 cursor-pointer border border-slate-700"
+            >
+              <span>✕ Limpiar búsqueda</span>
+            </button>
+          </div>
+          <div id="sales-global-piece-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </section>
+
         <section id="sales-brand-step" class="sales-step-panel" aria-label="Marcas disponibles">
           <div id="sales-brand-buttons" aria-label="Seleccionar marca"></div>
           <select id="sales-filter-marca" class="sales-filter-control" aria-hidden="true" tabindex="-1">
@@ -874,16 +907,6 @@
               <span>← Volver a Vehículos</span>
             </button>
           </div>
-          <input
-            id="sales-filter-pieza"
-            type="text"
-            list="sales-filter-pieza-options"
-            autocomplete="off"
-            placeholder="Buscar pieza..."
-            disabled
-            class="w-full mb-4 py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          />
-          <datalist id="sales-filter-pieza-options"></datalist>
           <div id="sales-piece-cards" aria-label="Piezas en existencia"></div>
         </section>
 
@@ -5865,23 +5888,282 @@ class SalesManager {
   resetPiezaDropdown() {
     const input = document.getElementById("sales-filter-pieza");
     const suggestions = document.getElementById("sales-filter-pieza-options");
+    const clearBtn = document.getElementById("sales-filter-pieza-clear");
+    const globalResults = document.getElementById("sales-global-search-results");
     this.availableParts = [];
-    if (suggestions) suggestions.replaceChildren();
+    if (globalResults) globalResults.classList.add("hidden");
+    if (clearBtn) clearBtn.classList.add("hidden");
+    if (suggestions) {
+      const globalParts = this._getScopedAvailableParts();
+      const pieceNames = [...new Set(globalParts.map(part => String(part.pieza || "").trim()).filter(Boolean))].sort();
+      suggestions.replaceChildren(...pieceNames.map(name => {
+        const option = document.createElement("option");
+        option.value = name;
+        return option;
+      }));
+    }
     if (!input) return;
     input.value = "";
-    input.disabled = true;
-    input.classList.add("opacity-50", "cursor-not-allowed");
+    input.disabled = false;
+    input.classList.remove("opacity-50", "cursor-not-allowed");
+  }
+
+  _getScopedAvailableParts(includeBrandFilter = true) {
+    let parts = window.yonkeDB ? window.yonkeDB.getParts() : [];
+    if (this.selectedYardBusiness && this.selectedYardBusiness !== "TODOS") {
+      parts = parts.filter(p => (p.negocio || "FaceCar") === this.selectedYardBusiness);
+    }
+    parts = parts.filter(p => p.estado === "En existencia" && (Number(p.cantidad) > 0 || p.cantidad === undefined));
+    if (includeBrandFilter && this.selectedMarca && !this.selectedVehiculo) {
+      const marcaLower = this.selectedMarca.toLowerCase();
+      parts = parts.filter(p => (p.vehiculo_origen || "").toLowerCase().includes(marcaLower));
+    }
+    return parts;
+  }
+
+  _normalizeSearchText(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  _getPartSynonymGroups() {
+    if (this._synonymGroups) return this._synonymGroups;
+    this._synonymGroups = [
+      ["cristal", "vidrio", "luna", "ventana"],
+      ["parabrisas", "windshield"],
+      ["medallon", "cristal trasero", "vidrio trasero"],
+      ["ckp", "ciguenal", "sensor ciguenal", "sensor de ciguenal", "sensor posicion ciguenal", "sensor de posicion de ciguenal", "crankshaft"],
+      ["cmp", "arbol de levas", "sensor arbol", "sensor de arbol", "sensor leva", "camshaft"],
+      ["maf", "flujo de aire", "flujo masa aire", "sensor de flujo"],
+      ["map", "presion absoluta", "sensor map"],
+      ["tps", "posicion acelerador", "mariposa"],
+      ["iac", "valvula marcha minima", "valvula iac"],
+      ["o2", "oxigeno", "sonda lambda"],
+      ["abs", "sensor rueda", "velocidad rueda"],
+      ["facia", "fascia", "defensa", "parachoques", "bomper", "bumper"],
+      ["cofre", "capo", "tapa motor"],
+      ["salpicadera", "guardafango", "guardabarros", "fender"],
+      ["cajuela", "porton", "quinta puerta", "tapa cajuela", "tapa trasera"],
+      ["calavera", "stop", "luz trasera", "faro trasero", "mica trasera"],
+      ["faro", "farol", "unidad", "optica", "luz delantera"],
+      ["cuarto", "direccional", "intermitente"],
+      ["marcha", "motor de arranque", "arranque", "starter"],
+      ["alternador", "generador"],
+      ["computadora", "ecu", "ecm", "pcm", "modulo motor", "cerebro"],
+      ["bcm", "modulo carroceria", "modulo confort"],
+      ["tcm", "modulo transmision", "computadora transmision"],
+      ["cremallera", "caja direccion", "direccion hidraulica", "direccion electroasistida"],
+      ["horquilla", "brazo control", "brazo suspension"],
+      ["mango", "mangueta", "portamaza", "portabalero"],
+      ["maza", "balero", "cubo rueda", "rodamiento"],
+      ["amortiguador", "strut", "pierna suspension"],
+      ["flecha", "homocinetica", "semieje", "flecha cardan", "cardan"],
+      ["elevador", "regulador", "maquina vidrio", "maquina cristal"],
+      ["chapa", "cerradura", "actuador puerta"],
+      ["manija", "jaladera", "picaporte"],
+      ["espejo", "retrovisor", "espejo lateral"],
+      ["tolva", "guardapolvo", "loderas", "lodera"],
+      ["booster", "servofreno", "reforzador freno"],
+      ["bomba freno", "cilindro maestro"],
+      ["caliper", "mordaza", "pinza freno"],
+      ["bobina", "modulo encendido"],
+      ["cuerpo aceleracion", "garganta aceleracion"],
+      ["multiple admision", "arana admision", "plenum"],
+      ["multiple escape", "header", "maniful"],
+      ["catalizador", "convertidor catalitico"],
+      ["clutch", "embrague", "kit clutch"],
+      ["volanta", "volante motriz", "aro dentado", "cremallera arranque"],
+      ["transmision", "caja velocidades", "caja cambios"],
+      ["estandar", "manual", "tm"],
+      ["automatica", "ta", "tiptronic"],
+      ["radiador", "panal enfriamiento"],
+      ["motoventilador", "ventilador radiador", "abanico"],
+      ["compresor", "clima", "aire acondicionado", "ac"],
+      ["condensador", "radiador clima"],
+      ["bomba gasolina", "modulo combustible", "bomba combustible"],
+      ["rin", "rines", "llanta", "rueda"],
+      ["tablero", "cluster", "velocimetro", "cuadro instrumentos"],
+      ["bolsa aire", "airbag", "srs"],
+      ["izq", "izquierdo", "izquierda", "piloto", "chofer", "lh"],
+      ["der", "derecho", "derecha", "copiloto", "pasajero", "rh"],
+      ["del", "delantero", "delantera", "frontal", "frente"],
+      ["tras", "trasero", "trasera", "posterior", "atras"]
+    ];
+  }
+
+  matchesPartSearch(part, rawQuery) {
+    const normQuery = this._normalizeSearchText(rawQuery);
+    if (!normQuery) return true;
+
+    const haystack = this._normalizeSearchText([
+      part.pieza,
+      part.vehiculo_origen,
+      part.compatibilidad,
+      part.observacion,
+      part.codigo
+    ].filter(Boolean).join(" "));
+
+    if (haystack.includes(normQuery)) return true;
+
+    const groups = this._getPartSynonymGroups();
+    const stopWords = new Set(["de", "la", "el", "los", "las", "del", "para", "con", "y", "en", "a"]);
+    let remainingQuery = normQuery;
+
+    // 1. Verificar frases sinónimas multipalabra en la consulta
+    for (const group of groups) {
+      for (const term of group) {
+        if (term.includes(" ") && remainingQuery.includes(term)) {
+          const groupMatched = group.some(alt => haystack.includes(alt));
+          if (!groupMatched) return false;
+          remainingQuery = remainingQuery.replace(term, " ").replace(/\s+/g, " ").trim();
+        }
+      }
+    }
+
+    const tokens = remainingQuery.split(" ").filter(t => t && !stopWords.has(t));
+    if (tokens.length === 0) return true;
+
+    const haystackWords = haystack.split(" ");
+    return tokens.every(token => {
+      if (haystack.includes(token)) return true;
+      const matchingGroups = groups.filter(group =>
+        group.some(term => term === token || (!term.includes(" ") && (term.startsWith(token) && token.length >= 3)))
+      );
+      if (matchingGroups.length === 0) {
+        return haystackWords.some(w => w.includes(token));
+      }
+      return matchingGroups.some(group => group.some(alt => haystack.includes(alt)));
+    });
+  }
+
+  renderGlobalSearchResults(parts, query) {
+    const section = document.getElementById("sales-global-search-results");
+    const container = document.getElementById("sales-global-piece-cards");
+    const heading = document.getElementById("sales-global-search-heading");
+    const brandStep = document.getElementById("sales-brand-step");
+    const vehicleStep = document.getElementById("sales-vehicle-step");
+    const piecesStep = document.getElementById("sales-pieces-step");
+    const detailView = document.getElementById("sales-product-detail-view");
+    const salesContainer = document.getElementById("sales-parts-container");
+    const countBadge = document.getElementById("sales-parts-count");
+
+    if (detailView) detailView.classList.add("hidden");
+    if (salesContainer) salesContainer.classList.remove("hidden");
+    if (brandStep) brandStep.classList.add("hidden");
+    if (vehicleStep) vehicleStep.classList.add("hidden");
+    if (piecesStep) piecesStep.classList.add("hidden");
+    if (section) section.classList.remove("hidden");
+
+    const scopeLabel = this.selectedMarca ? ` en ${this.selectedMarca}` : " en todo el inventario";
+    if (heading) heading.textContent = `Resultados para "${query.trim()}" (${parts.length})`;
+    if (countBadge) countBadge.textContent = `${parts.length} pieza(s) coincidente(s)${scopeLabel}`;
+
+    if (!container) return;
+    container.replaceChildren();
+
+    if (parts.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "col-span-full py-8 text-center text-slate-400 text-sm bg-slate-900/40 rounded-2xl border border-slate-800";
+      empty.textContent = `No se encontraron piezas en existencia para "${query.trim()}".`;
+      container.append(empty);
+      return;
+    }
+
+    parts.forEach(part => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sales-piece-card";
+      btn.setAttribute("aria-label", `Ver pieza ${part.pieza || "sin nombre"}`);
+      btn.addEventListener("click", () => {
+        this.selectedPartId = part.id;
+        this.openProductDetail(part.id);
+      });
+
+      const photo = Array.isArray(part.fotos) ? part.fotos.find(value =>
+        /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(String(value || ""))
+      ) : null;
+      if (photo) {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.loading = "lazy";
+        image.src = photo;
+        btn.append(image);
+      }
+
+      const title = document.createElement("span");
+      title.className = "piece-name";
+      title.textContent = part.pieza || "Pieza sin nombre";
+      btn.append(title);
+
+      const vehicleInfo = document.createElement("span");
+      vehicleInfo.className = "text-[11px] text-slate-400 font-semibold block truncate mt-0.5";
+      vehicleInfo.textContent = part.vehiculo_origen || "Vehículo no especificado";
+      btn.append(vehicleInfo);
+
+      const footer = document.createElement("div");
+      footer.className = "flex items-center justify-between gap-2 mt-1.5 w-full";
+
+      const partBiz = part.negocio || "FaceCar";
+      const badge = document.createElement("span");
+      badge.className = partBiz === "Autopartes El Meyuca"
+        ? "inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300"
+        : "inline-block text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300";
+      badge.textContent = partBiz;
+
+      const price = document.createElement("span");
+      price.className = "text-xs font-extrabold text-emerald-400";
+      const val = Number(part.precio_base || part.precio || 0);
+      price.textContent = val > 0 ? `$${val.toLocaleString("es-MX")}` : "";
+
+      footer.append(badge, price);
+      btn.append(footer);
+      container.append(btn);
+    });
+  }
+
+  clearPiezaSearch() {
+    const input = document.getElementById("sales-filter-pieza");
+    if (input) input.value = "";
+    this.onPiezaChange("");
   }
 
   onPiezaChange(pieceName) {
-    const matchedPart = this.availableParts.find(part => String(part.pieza || "").trim() === pieceName.trim());
-    if (!matchedPart) {
-      this.selectedPartId = null;
-      this.hideDetailView();
+    const query = String(pieceName || "");
+    const trimmed = query.trim();
+    const clearBtn = document.getElementById("sales-filter-pieza-clear");
+    if (clearBtn) clearBtn.classList.toggle("hidden", !trimmed);
+
+    if (this.selectedVehiculo) {
+      const globalResults = document.getElementById("sales-global-search-results");
+      if (globalResults) globalResults.classList.add("hidden");
+      const filtered = trimmed
+        ? this.availableParts.filter(part => this.matchesPartSearch(part, trimmed))
+        : this.availableParts;
+      window.appManager?.renderSalesPieceCards(filtered);
+      const countBadge = document.getElementById("sales-parts-count");
+      if (countBadge) {
+        countBadge.textContent = trimmed
+          ? `${filtered.length} coincidencia(s) de ${this.availableParts.length} refacciones en ${this.selectedVehiculo}`
+          : `${this.availableParts.length} refacciones en existencia para ${this.selectedVehiculo}`;
+      }
       return;
     }
-    this.selectedPartId = matchedPart.id;
-    this.openProductDetail(matchedPart.id);
+
+    if (!trimmed) {
+      const globalResults = document.getElementById("sales-global-search-results");
+      if (globalResults) globalResults.classList.add("hidden");
+      this.setSalesStep(this.selectedMarca ? "vehicles" : "brands");
+      return;
+    }
+
+    const scopedParts = this._getScopedAvailableParts(true);
+    const filtered = scopedParts.filter(part => this.matchesPartSearch(part, trimmed));
+    this.renderGlobalSearchResults(filtered, trimmed);
   }
 
   // --- NUEVA INTERFAZ ESTILO MERCADO LIBRE ---
@@ -5902,13 +6184,22 @@ class SalesManager {
   }
 
   hideDetailView() {
+    const query = (document.getElementById("sales-filter-pieza")?.value || "").trim();
+    if (!this.selectedVehiculo && query) {
+      this.onPiezaChange(query);
+      return;
+    }
     this.setSalesStep(this.selectedVehiculo ? "pieces" : (this.selectedMarca ? "vehicles" : "brands"));
   }
 
   backToFilters() {
-    this.hideDetailView();
     const piezaSelect = document.getElementById("sales-filter-pieza");
     if (piezaSelect) piezaSelect.value = "";
+    const clearBtn = document.getElementById("sales-filter-pieza-clear");
+    if (clearBtn) clearBtn.classList.add("hidden");
+    const globalResults = document.getElementById("sales-global-search-results");
+    if (globalResults) globalResults.classList.add("hidden");
+    this.hideDetailView();
   }
 
   setSalesStep(step = "brands") {
@@ -5916,6 +6207,7 @@ class SalesManager {
     const brandStep = document.getElementById("sales-brand-step");
     const vehicleStep = document.getElementById("sales-vehicle-step");
     const piecesStep = document.getElementById("sales-pieces-step");
+    const globalResults = document.getElementById("sales-global-search-results");
     const detailView = document.getElementById("sales-product-detail-view");
     const container = document.getElementById("sales-parts-container");
 
@@ -5923,12 +6215,14 @@ class SalesManager {
       if (brandStep) brandStep.classList.add("hidden");
       if (vehicleStep) vehicleStep.classList.add("hidden");
       if (piecesStep) piecesStep.classList.add("hidden");
+      if (globalResults) globalResults.classList.add("hidden");
       if (container) container.classList.add("hidden");
       if (detailView) detailView.classList.remove("hidden");
       detailView?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
 
+    if (globalResults) globalResults.classList.add("hidden");
     if (detailView) detailView.classList.add("hidden");
     if (container) container.classList.remove("hidden");
 
@@ -15981,6 +16275,13 @@ class AppManager {
     const container = document.getElementById("sales-piece-cards");
     if (!container) return;
     container.replaceChildren();
+    if (!parts || parts.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "col-span-full py-6 text-center text-slate-400 text-sm bg-slate-900/40 rounded-2xl border border-slate-800";
+      empty.textContent = "No hay refacciones que coincidan con tu búsqueda en este vehículo.";
+      container.append(empty);
+      return;
+    }
     parts.forEach(part => {
       const button = document.createElement("button");
       button.type = "button";
