@@ -9421,15 +9421,15 @@ ${prevBase}
 Fallas/Daños: ${request.failures || "Sin fallas"}
 
 CARGA EN ESTE TURNO:
-1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables; desglosa SIEMPRE piezas separables en entradas propias: NUNCA pongas 'Juego de 4 inyectores', 'Juego de rines', 'Riel con inyectores' ni 'Bomba con booster' como única fila; lista cada inyector, rin, asiento, disco, cáliper y lado izq/der o del/tras por separado; excluye solo lo no equipado de fábrica; prohibido lista corta/vacía):
+1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables; cada fila = 1 pieza desmontable individual. NUNCA fusiones piezas separables en una sola fila — PROHIBIDO: 'Juego de 4 inyectores', 'Juego de rines', 'Riel con inyectores', 'Bomba con booster', 'Columna con switch'; lista cada inyector, rin, asiento, disco, cáliper y lado izq/der o del/tras por separado; excluye solo lo no equipado de fábrica; prohibido lista corta/vacía):
    S1 Motor (motor 3/4; incluye 'Cabeza de motor' SOLO si fallas reportan humo/desvielado/calentamiento; múltiples adm/esc, cuerpo acel., riel, cada inyector por separado, bobina, cables, sensores, alternador, marcha, soportes).
    S2 Transmisión (transmisión; si la caja está sana y aplica al modelo, cotiza 'Conversión a transmisión estándar' con p_conj > 0; si fallas dicen que la caja no sirve, desglosa por separado sin conversión: clutch/volante, palanca/chicotes, flechas izq/der).
    S3 Enfriamiento/A-C/comb. (radiador, motoventilador, depósito, compresor/condensador A/C si equipa, bomba/tanque gas., catalizador).
-   S4 Suspensión/dir. (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, columna).
-   S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba, booster, ABS si equipa).
-   S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, switch, arnés).
+   S4 Suspensión/dir. (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, 'Columna de dirección (sin switch ni llaves)').
+   S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba de frenos, booster, ABS si equipa).
+   S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, 'Switch de encendido (cilindro/carcasa)', 'Pastilla de encendido', 'Antena inmovilizadora' si equipa, arnés).
    S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, cada asiento por separado, viseras izq/der, tablero, volante, airbags si equipa, cinturones, cada rin por separado).
-2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Para cualquier conjunto/par/juego posible (motor 3/4, conversión a estándar, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, etc.) pon p_ind (precio 1 pieza) y p_conj (precio conjunto > 0), y en pos.9 ('detalle_conjunto') lista corto los componentes reales investigados en internet para ESTE vehículo (sin plantillas fijas).
+2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Cada fila = 1 pieza (p_ind = precio de esa pieza sola). Pon p_conj > 0 ÚNICAMENTE si existe un combo real verificable en mercado (motor 3/4, conversión a estándar, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, o 'Switch de encendido + antena inmovilizadora'); si no aplica combo real, pon p_conj = 0. En pos.9 ('detalle_conjunto') lista corto los componentes reales del combo investigados para ESTE vehículo (sin plantillas fijas).
 3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs). Omite campos vacíos innecesarios.
 
 Formato exacto (cada fila de "parts": [pieza, "A|M|B", p_ind, p_conj, src_idx_o_url, "ref_corta", "compat_corta", 0|1, "obs_dano", "detalle_conjunto"]):
@@ -11360,6 +11360,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (/visera/.test(name)) return "viseras";
     if (/\brin\b|\brines\b/.test(name)) return "rines";
     if (/\binyector/.test(name)) return "inyectores";
+    if (/switch.*encendido|cilindro.*encendido|antena.*inmovil|inmovilizador/.test(name)) return "switch_inmovilizador";
     return null;
   }
 
@@ -11380,7 +11381,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       frenos_tras: "Par de tambores / frenos traseros",
       viseras: "Par de viseras solares",
       rines: "Juego de rines OEM",
-      inyectores: "Juego de inyectores OEM"
+      inyectores: "Juego de inyectores OEM",
+      switch_inmovilizador: "Kit switch de encendido + antena inmovilizadora"
     };
     return map[family] || fallbackName;
   }
