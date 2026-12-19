@@ -1940,6 +1940,20 @@
         </div>
       </div>
 
+      <!-- Mecanismo de selección de Conjuntos y Conversiones (entre Cargar piezas y Despiece) -->
+      <div id="valuator-bundles-panel" class="hidden bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-black text-slate-900 flex items-center gap-1.5">
+              <span>🧩</span> Configurador de Conjuntos y Conversiones
+            </h3>
+            <p class="text-[11px] text-slate-500">Elige qué piezas vendes como conjunto (ej. motor 3/4, conversión a estándar, sala de asientos) y cuáles de forma individual.</p>
+          </div>
+          <span id="valuator-bundles-count" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200"></span>
+        </div>
+        <div id="valuator-bundles-list" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1"></div>
+      </div>
+
       <!-- Checklist Táctil de Despiece + Calculador 3:1 de Oferta -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
@@ -9127,20 +9141,20 @@ ${prevBase}
 Fallas/Daños: ${request.failures || "Sin fallas"}
 
 CARGA EN ESTE TURNO:
-1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables, izq/der y del/tras por separado, excluyendo solo lo que no equipe de fábrica; prohibido lista corta o vacía):
-   S1 Motor/periféricos (motor, cabeza, múltiples, cuerpo acel., riel/inyectores, bobina/cables, sensores, alternador, marcha, soportes).
-   S2 Transmisión (caja, clutch/volante o turbina, palanca/chicotes, flechas izq/der).
+1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables; desglosa piezas separables en entradas propias: nunca unas 'riel con inyectores' ni 'bomba con booster'; separa izq/der y del/tras; excluye solo lo no equipado de fábrica; prohibido lista corta/vacía):
+   S1 Motor (motor 3/4, cabeza, múltiples adm/esc, cuerpo acel., riel, inyectores, bobina, cables, sensores, alternador, marcha, soportes).
+   S2 Transmisión (caja, conversión a estándar si aplica al vehículo, clutch/volante o turbina, palanca/chicotes, flechas izq/der).
    S3 Enfriamiento/A-C/comb. (radiador, motoventilador, depósito, compresor/condensador A/C si equipa, bomba/tanque gas., catalizador).
-   S4 Suspensión/dirección (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, columna).
+   S4 Suspensión/dir. (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, columna).
    S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba, booster, ABS si equipa).
    S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, switch, arnés).
-   S7 Carrocería/cristales/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y tras/sala, viseras izq/der, tablero, volante, airbags si equipa, cinturones, rines).
-2) FASE B - PRECIOS: Sondea varias publicaciones reales MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original (GM/ACDelco/catálogo oficial). Reporta precio individual y conjunto (0 si no hay conjunto) para regla local 3:1.
-3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs).
+   S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y tras/sala, viseras izq/der, tablero, volante, airbags si equipa, cinturones, rines).
+2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Si una pieza aplica como conjunto (ej. motor 3/4 o completo, sala de asientos, o conversión a estándar según tracción/configuración del vehículo investigada en internet), cotiza p_conj > 0 y en la pos.9 ('detalle_conjunto') lista corto los componentes reales que incluye ese conjunto para ESTE vehículo (investigados en internet, sin plantillas fijas).
+3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs). Omite campos vacíos innecesarios.
 
-Formato exacto (cada elemento de "parts" es un arreglo de 9 posiciones: [pieza_lado, "A|M|B", precio_ind, precio_conj, "https_url_o_indice_sources", "ref_precio_corta", "compat_corta", daniada_1_o_0, "obs_dano"]):
-{"request_id":"${request.requestId}","vin":"${request.vin}","market":"Mexico","status":"found | partial | not_found","resumen":{"total_piezas":0,"piezas_danadas":0,"piezas_sanas":0},"vin_breakdown":{"wmi":{"value":"${request.vin.slice(0, 3)}","interpretation":null,"reference":null},"vds":{"value":"${request.vin.slice(3, 9)}","interpretation":null,"reference":null},"vis":{"value":"${request.vin.slice(9, 17)}","model_year_code":"${request.vin.slice(9, 10)}","assembly_plant_code":"${request.vin.slice(10, 11)}","interpretation":null,"reference":null}},"sources":[{"title":"fuente OEM o listado MX","url":"https://..."}],"parts":[["Nombre lado","A",0,0,0,"Media N anuncios + 50% nueva","OEM/años",0,""]],"notes":""}
-"resumen" debe coincidir exacto con "parts". Cada fila requiere demanda A/M/B, precio_ind > 0, URL HTTPS válida (directa o por índice en "sources") y compatibilidad.`;
+Formato exacto (cada fila de "parts": [pieza, "A|M|B", p_ind, p_conj, src_idx_o_url, "ref_corta", "compat_corta", 0|1, "obs_dano", "detalle_conjunto"]):
+{"request_id":"${request.requestId}","vin":"${request.vin}","market":"Mexico","status":"found|partial|not_found","sources":[{"title":"fuente","url":"https://..."}],"parts":[["Nombre lado","A",0,0,0,"Media MX+50% GM","OEM/años",0,"",""]],"notes":""}
+Cada fila requiere demanda A/M/B, p_ind > 0, URL HTTPS válida (directa o índice en "sources") y compatibilidad.`;
   }
 
   async startManualGeminiDespiece() {
@@ -9299,7 +9313,8 @@ Formato exacto (cada elemento de "parts" es un arreglo de 9 posiciones: [pieza_l
             precio_referencia: rawPart[5] || "Media usada OEM",
             compatibilidad: rawPart[6],
             daniada: rawPart[7] === 1 || rawPart[7] === true || rawPart[7] === "1",
-            observacion_dano: rawPart[8] || ""
+            observacion_dano: rawPart[8] || "",
+            detalle_conjunto: rawPart[9] || ""
           }
         : rawPart;
 
@@ -9358,6 +9373,7 @@ Formato exacto (cada elemento de "parts" es un arreglo de 9 posiciones: [pieza_l
         compatibilidad: compatibility,
         daniada: part.daniada,
         observacion_dano: obsDano,
+        detalle_conjunto: String(part.detalle_conjunto || "").trim(),
         imagen_url: safeUrl(part.imagen_url),
         imagen_fuente_url: safeUrl(part.imagen_fuente_url),
         variantes: []
@@ -11048,12 +11064,83 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.calculateOffer();
   }
 
+  showBundleDetails(idx) {
+    const item = this.currentPiecesList[idx];
+    if (!item) return;
+    const detalle = String(item.detalle_conjunto || "").trim();
+    const modo = item.modo_venta === "conjunto" ? "Conjunto" : "Individual";
+    const precio = Number(item.precio_mercado || 0).toLocaleString();
+    alert(
+      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este conjunto:\n${detalle || "No se especificaron componentes individuales en la respuesta OEM."}`
+    );
+  }
+
+  renderBundlesPanel() {
+    const panel = document.getElementById("valuator-bundles-panel");
+    const listEl = document.getElementById("valuator-bundles-list");
+    const countEl = document.getElementById("valuator-bundles-count");
+    if (!panel || !listEl) return;
+
+    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+
+    const bundleEntries = [];
+    this.currentPiecesList.forEach((item, idx) => {
+      const hasBundle = Number(item.precio_conjunto) > 0 && Number(item.precio_conjunto) !== Number(item.precio_individual || item.precio_mercado);
+      const isConversion = /conversi[oó]n|transmisi[oó]n|motor\s*(3\/4|completo)|asientos|sala/i.test(item.pieza || "");
+      if (hasBundle || (Number(item.precio_conjunto) > 0 && isConversion)) {
+        bundleEntries.push({ item, idx });
+      }
+    });
+
+    if (bundleEntries.length === 0) {
+      panel.classList.add("hidden");
+      listEl.innerHTML = "";
+      return;
+    }
+
+    if (countEl) {
+      const activeBundles = bundleEntries.filter(e => e.item.modo_venta === "conjunto").length;
+      countEl.textContent = `${bundleEntries.length} opciones (${activeBundles} en Conjunto)`;
+    }
+
+    listEl.innerHTML = bundleEntries.map(({ item, idx }) => {
+      const isConj = item.modo_venta === "conjunto";
+      const pInd = Number(item.precio_individual || item.precio_mercado).toLocaleString();
+      const pConj = Number(item.precio_conjunto).toLocaleString();
+      const hasDetails = Boolean(String(item.detalle_conjunto || "").trim());
+      return `
+        <div class="p-2.5 rounded-xl border ${isConj ? 'border-indigo-300 bg-indigo-50/70' : 'border-slate-200 bg-slate-50'} flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(item.pieza)}</div>
+            <div class="text-[10px] text-slate-500">Ind: $${pInd} | Conj: $${pConj}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" onclick="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, 'individual')"
+              class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${!isConj ? 'bg-slate-800 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
+              Individual
+            </button>
+            <button type="button" onclick="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, 'conjunto')"
+              class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${isConj ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
+              Conjunto
+            </button>
+            ${hasDetails ? `<button type="button" onclick="window.vehicleValuatorManager.showBundleDetails(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer">Detalles</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    panel.classList.remove("hidden");
+  }
+
   // --- RENDERIZADO DEL CHECKLIST CON DEMANDA Y BÚSQUEDAS DIGITALES ---
   renderChecklist() {
     const container = document.getElementById("valuator-checklist-container");
     if (!container) return;
 
     if (!this.currentPiecesList || this.currentPiecesList.length === 0) {
+      this.renderBundlesPanel();
       container.innerHTML = `
         <div class="p-6 text-center text-slate-400 text-xs">
           Usa "Despiece Técnico OEM" para preparar una búsqueda manual en Gemini e importar las piezas verificadas.
@@ -11163,13 +11250,15 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
             <span class="text-xs sm:text-sm font-black block ${isDamaged ? 'text-rose-500 line-through' : 'text-emerald-700'}">
               $${item.precio_mercado.toLocaleString()}
             </span>
-            <span class="text-[10px] text-slate-400">Ref. digital</span>
+            <span class="text-[10px] text-slate-400 block">${saleMode === "conjunto" ? "Conjunto" : "Ref. digital"}</span>
+            ${saleMode === "conjunto" && String(item.detalle_conjunto || "").trim() ? `<button type="button" onclick="event.stopPropagation(); window.vehicleValuatorManager.showBundleDetails(${idx})" class="mt-1 px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold cursor-pointer">Detalles</button>` : ""}
           </div>
         </div>
       `;
     });
 
     container.innerHTML = html;
+    this.renderBundlesPanel();
   }
 
   // --- CÁLCULO DE LA REGLA SAGRADA 3 A 1 SOBRE EL COSTO EN DEMANDA ALTA Y MEDIA ---
