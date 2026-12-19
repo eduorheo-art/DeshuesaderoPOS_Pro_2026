@@ -9427,9 +9427,9 @@ CARGA EN ESTE TURNO:
    S3 Enfriamiento/A-C/comb. (radiador, motoventilador, depósito, compresor/condensador A/C si equipa, bomba/tanque gas., catalizador).
    S4 Suspensión/dir. (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, 'Columna de dirección (sin switch ni llaves)').
    S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba de frenos, booster, ABS si equipa).
-   S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, 'Switch de encendido (cilindro/carcasa)', 'Pastilla de encendido', 'Antena inmovilizadora' si equipa, arnés).
+   S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, 'Switch de encendido (cilindro/carcasa)' o botón Push-to-Start, 'Pastilla de encendido', 'Antena inmovilizadora', 'Módulo inmovilizador / IMMO Box' si equipa, 'Seguro eléctrico de columna ESL/ELV' si equipa, arnés).
    S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, cada asiento por separado, viseras izq/der, tablero, volante, airbags si equipa, cinturones, cada rin por separado).
-2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Cada fila = 1 pieza (p_ind = precio de esa pieza sola). Pon p_conj > 0 ÚNICAMENTE si existe un combo real verificable en mercado (motor 3/4, conversión a estándar, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, o 'Switch de encendido + antena inmovilizadora'); si no aplica combo real, pon p_conj = 0. En pos.9 ('detalle_conjunto') lista corto los componentes reales del combo investigados para ESTE vehículo (sin plantillas fijas).
+2) FASE B - PRECIOS Y KITS/PAQUETES: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Cada fila = 1 pieza (p_ind = precio de esa pieza sola). Pon p_conj > 0 ÚNICAMENTE si existe un kit o paquete real verificable en mercado (motor 3/4, conversión a estándar, kit de encendido/arranque, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, etc.); si no aplica, pon p_conj = 0. Para el kit de encendido/arranque, investiga en info OEM del fabricante qué módulos van hermanados criptográficamente en ESTE vehículo/año (ej. switch/botón + antena + llave + ECU, IMMO Box/BCM/SKIM/KVM, clúster o ESL/ELV según plataforma) y lístalos en pos.9 ('detalle_conjunto') sin plantillas fijas.
 3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs). Omite campos vacíos innecesarios.
 
 Formato exacto (cada fila de "parts": [pieza, "A|M|B", p_ind, p_conj, src_idx_o_url, "ref_corta", "compat_corta", 0|1, "obs_dano", "detalle_conjunto"]):
@@ -11360,7 +11360,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (/visera/.test(name)) return "viseras";
     if (/\brin\b|\brines\b/.test(name)) return "rines";
     if (/\binyector/.test(name)) return "inyectores";
-    if (/switch.*encendido|cilindro.*encendido|antena.*inmovil|inmovilizador/.test(name)) return "switch_inmovilizador";
+    if (/switch.*encendido|cilindro.*encendido|antena.*inmovil|inmovilizador|immo\s*box|m[oó]dulo.*skim|push.*start|seguro.*columna.*(esl|elv)|kit.*(encendido|arranque)/.test(name)) return "switch_inmovilizador";
     return null;
   }
 
@@ -11368,7 +11368,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const map = {
       motor: "Motor 3/4 completo (sin accesorios)",
       asientos: "Sala completa de asientos",
-      transmision_conversion: "Conversión a transmisión estándar",
+      transmision_conversion: "Kit de conversión a transmisión estándar",
       faros: "Par de faros delanteros OEM",
       calaveras: "Par de calaveras traseras OEM",
       espejos: "Par de espejos laterales OEM",
@@ -11382,9 +11382,20 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       viseras: "Par de viseras solares",
       rines: "Juego de rines OEM",
       inyectores: "Juego de inyectores OEM",
-      switch_inmovilizador: "Kit switch de encendido + antena inmovilizadora"
+      switch_inmovilizador: "Kit de encendido / arranque OEM"
     };
     return map[family] || fallbackName;
+  }
+
+  _getBundleModeLabel(item, fam = null) {
+    const resolvedFam = fam || this._getBundleFamily(item);
+    const text = `${item?.pieza_individual || ""} ${item?.pieza || ""} ${item?.detalle_conjunto || ""}`.toLowerCase();
+    if (/\bkit\b|arranque|encendido|inmovil|embrague|clutch|distribuci[oó]n|conversi[oó]n/.test(text) ||
+        resolvedFam === "switch_inmovilizador" ||
+        resolvedFam === "transmision_conversion") {
+      return "Kit";
+    }
+    return "Paquete";
   }
 
   _isMotorDamagedForHead() {
@@ -11401,7 +11412,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const hidden = new Set();
     const activeFamilies = new Map();
 
-    // Detectar qué familias tienen un elemento principal en modo "conjunto"
+    // Detectar qué familias tienen un elemento principal en modo "conjunto" (Kit/Paquete)
     this.currentPiecesList.forEach((item, idx) => {
       const fam = this._getBundleFamily(item);
       if (!fam || fam === "motor_cabeza" || fam === "transmision_subpart") return;
@@ -11420,11 +11431,30 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       return fam === "transmision_conversion" && !/\bconversi[oó]n\b/i.test(rawName);
     });
 
+    const switchMainIdx = activeFamilies.get("switch_inmovilizador");
+    const switchDetailText = switchMainIdx !== undefined
+      ? String(this.currentPiecesList[switchMainIdx]?.detalle_conjunto || "").toLowerCase()
+      : "";
+
     this.currentPiecesList.forEach((item, idx) => {
       const fam = this._getBundleFamily(item);
+
+      // Si el Kit de encendido está activo y su detalle_conjunto (investigado por Gemini) incluye módulos hermanados, ocultar esas piezas hermanas
+      if (switchMainIdx !== undefined && idx !== switchMainIdx && switchDetailText) {
+        const rawLower = String(item.pieza_individual || item.pieza || "").toLowerCase();
+        const matchesEcu = /\b(ecu|ecm|pcm)\b|computadora.*motor/.test(rawLower) && /\b(ecu|ecm|pcm)\b|computadora/.test(switchDetailText);
+        const matchesBcm = /\bbcm\b|m[oó]dulo.*carrocer|confort|smart\s*key|\bkvm\b/.test(rawLower) && /\bbcm\b|carrocer|confort|smart\s*key|\bkvm\b/.test(switchDetailText);
+        const matchesCluster = /cl[uú]ster|tablero.*instrument/.test(rawLower) && /cl[uú]ster|tablero/.test(switchDetailText);
+        const matchesChapas = /\bchapa\b|cerradura.*puerta|cilindro.*puerta/.test(rawLower) && /\bchapa\b|cerradura|cilindro/.test(switchDetailText);
+        if (matchesEcu || matchesBcm || matchesCluster || matchesChapas) {
+          hidden.add(idx);
+          return;
+        }
+      }
+
       if (!fam) return;
 
-      // Cabeza de motor: oculta si el motor 3/4 está en conjunto o si no hay falla de humo/desvielado
+      // Cabeza de motor: oculta si el motor 3/4 está en paquete o si no hay falla de humo/desvielado
       if (fam === "motor_cabeza") {
         if (activeFamilies.has("motor") || (motorIsHealthyAndNoHeadSplit && this.currentPiecesList[motorMainIdx]?.modo_venta !== "individual")) {
           hidden.add(idx);
@@ -11432,7 +11462,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         return;
       }
 
-      // Subpiezas de conversión: ocultas si la transmisión/conversión está en conjunto y no dañada
+      // Subpiezas de conversión: ocultas si la transmisión/conversión está en kit y no dañada
       if (fam === "transmision_subpart") {
         if (activeFamilies.has("transmision_conversion") && !this._isTransmissionDamaged()) {
           hidden.add(idx);
@@ -11449,7 +11479,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         }
       }
 
-      // Cualquier familia en Conjunto oculta sus hermanas (deja visible solo la principal)
+      // Cualquier familia en Kit/Paquete oculta sus hermanas (deja visible solo la principal)
       if (activeFamilies.has(fam) && activeFamilies.get(fam) !== idx) {
         hidden.add(idx);
       }
@@ -11475,9 +11505,10 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       ? Number(item.precio_conjunto)
       : (Number(item.precio_individual) > 0 ? Number(item.precio_individual) : item.precio_mercado);
     if (useBundle) {
+      const modeLabel = this._getBundleModeLabel(item, fam);
       item.pieza = fam
         ? this._getBundleDisplayName(fam, item.pieza_individual)
-        : (item.pieza_conjunto || `Conjunto: ${item.pieza_individual}`);
+        : (item.pieza_conjunto || `${modeLabel}: ${item.pieza_individual}`);
     } else {
       item.pieza = fam === "transmision_conversion" && /\bconversi[oó]n\b/i.test(item.pieza_individual)
         ? "Transmisión estándar (individual)"
@@ -11504,10 +11535,11 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         .filter(Boolean);
       if (siblings.length > 0) detalle = siblings.join(", ");
     }
-    const modo = item.modo_venta === "conjunto" ? "Conjunto" : "Individual";
+    const bundleLabel = this._getBundleModeLabel(item, fam);
+    const modo = item.modo_venta === "conjunto" ? bundleLabel : "Individual";
     const precio = Number(item.precio_mercado || 0).toLocaleString();
     alert(
-      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este conjunto:\n${detalle || "Incluye las piezas agrupadas de esta sección para el vehículo valuado."}`
+      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este ${bundleLabel.toLowerCase()}:\n${detalle || "Incluye las piezas agrupadas de esta sección para el vehículo valuado."}`
     );
   }
 
@@ -11567,6 +11599,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       const pConjVal = Number(item.precio_conjunto || 0);
       const hasBundleOption = pConjVal > 0 && (pConjVal !== pIndVal || Boolean(fam));
       const saleMode = item.modo_venta === "conjunto" && hasBundleOption ? "conjunto" : "individual";
+      const bundleLabel = this._getBundleModeLabel(item, fam);
       const saleModeSelect = hasBundleOption ? `
         <select
           aria-label="Modo de venta de ${pieceName}"
@@ -11575,7 +11608,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
           class="text-[10px] px-2 py-1 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 font-bold cursor-pointer"
         >
           <option value="individual" ${saleMode === "individual" ? "selected" : ""}>Individual ($${pIndVal.toLocaleString()})</option>
-          <option value="conjunto" ${saleMode === "conjunto" ? "selected" : ""}>Conjunto ($${pConjVal.toLocaleString()})</option>
+          <option value="conjunto" ${saleMode === "conjunto" ? "selected" : ""}>${bundleLabel} ($${pConjVal.toLocaleString()})</option>
         </select>
       ` : "";
 
@@ -11633,7 +11666,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
             <span class="text-xs sm:text-sm font-black block ${isDamaged ? 'text-rose-500 line-through' : 'text-emerald-700'}">
               $${item.precio_mercado.toLocaleString()}
             </span>
-            <span class="text-[10px] text-slate-400 block">${saleMode === "conjunto" ? "Conjunto" : "Ref. digital"}</span>
+            <span class="text-[10px] text-slate-400 block">${saleMode === "conjunto" ? bundleLabel : "Ref. digital"}</span>
             ${saleMode === "conjunto" ? `<button type="button" onclick="event.stopPropagation(); window.vehicleValuatorManager.showBundleDetails(${idx})" class="mt-1 px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold cursor-pointer">Detalles</button>` : ""}
           </div>
         </div>
