@@ -9137,67 +9137,63 @@ Reglas:
 
   buildGeminiDespiecePrompt(request) {
     const verified = request.verifiedVehicleData;
-    const vehicleDetails = [
-      `Marca: ${request.make || "sin dato"}`,
-      `Vehículo/submarca: ${request.model || "sin dato"}`,
-      `Año modelo: ${request.year || "sin dato"}`,
-      `Motor: ${request.engine || "sin dato"}`,
-      `VIN: ${request.vin}`,
-      `Desglose VIN previamente validado: ${verified?.vin_breakdown ? JSON.stringify(verified.vin_breakdown) : "no disponible"}`
-    ].join("\n");
-    const verifiedDetails = verified
-      ? `Datos OEM aceptados previamente por el usuario:\n${JSON.stringify({
-        details: verified.details,
-        sources: verified.sources,
-        sourceDetails: verified.sourceDetails
-      })}`
-      : "No hay una respuesta OEM verificada previamente para este VIN; verifica los datos del vehículo con fuentes técnicas antes de afirmar compatibilidad.";
+    const vinData = [
+      `Marca:${request.make || "N/D"}`,
+      `Modelo:${request.model || "N/D"}`,
+      `Año:${request.year || "N/D"}`,
+      `Motor:${request.engine || "N/D"}`,
+      `VIN:${request.vin}`,
+      `VIN_Breakdown:${verified?.vin_breakdown ? JSON.stringify(verified.vin_breakdown) : "N/D"}`
+    ].join(" | ");
+    const prevBase = verified
+      ? `Base_VIN_Fabricante:${JSON.stringify({ details: verified.details, sources: verified.sources, sourceDetails: verified.sourceDetails })}`
+      : "Base_VIN_Fabricante:Sin JSON previo; investiga primero especificaciones OEM de fábrica con el VIN antes de despiezar.";
 
-    return `Genera un despiece técnico exhaustivo para un vehículo del mercado mexicano usando búsqueda web. No uses la API de Gemini ni solicites que YonkePOS ejecute llamadas automáticas.
+    return `Eres tasador pericial OEM en México. Responde en UN SOLO TURNO usando búsqueda web. No llames APIs externas.
 
-DATOS DEL VEHÍCULO:
-${vehicleDetails}
-${verifiedDetails}
+BASE OBLIGATORIA (CADENA VIN -> FABRICANTE -> DESPIECE):
+${vinData}
+${prevBase}
+Fallas/Daños: ${request.failures || "Sin fallas reportadas."}
 
-FALLAS, DAÑOS Y OBSERVACIONES DE INSPECCIÓN:
-${request.failures || "No se reportaron fallas; no marques piezas dañadas sin evidencia."}
+DIVISIÓN INTERNA DE CARGA (EN ESTE MISMO TURNO):
+1) FASE A - LISTA AMPLIA DEL DESPIECE: Con base en el VIN y la configuración documentada del fabricante (marca, modelo, año, motor, transmisión y equipo de fábrica), arma primero una lista amplia y completa de piezas OEM desmontables y vendibles (tren motriz, enfriamiento, eléctrico/módulos, suspensión, frenos, carrocería e interior), excluyendo lo que no equipe de fábrica. Separa cada lado/posición (izq/der, del/tras). Prohibido bloquearte o devolver lista vacía/nula si falta un dato previo: investiga en fuentes técnicas y entrega el despiece.
+2) FASE B - PRECIOS Y VALIDACIÓN: Con la lista ya armada, busca y cotiza cada pieza.
+3) FASE C - SALIDA: Entrega únicamente JSON válido comprimido.
 
-FUENTES Y CONTRASTE:
-- Prioriza manuales OEM de taller/servicio y propietario, catálogos/diagramas de partes originales, fichas técnicas y documentación técnica oficial del fabricante. Puedes contrastar catálogos técnicos confiables de la generación/motor, aun si el documento OEM está archivado fuera del dominio comercial actual.
-- No uses foros, blogs, redes sociales, anuncios ni marketplaces para justificar especificaciones, compatibilidad o que una pieza equipa el vehículo.
-- Consulta y compara varias fuentes técnicas cuando una sola no cubra la lista; consolida solo hallazgos compatibles. Documenta en "notes" cualquier conflicto de versión, mercado, año, motor o VIN; no inventes la decodificación del VDS.
-- Los marketplaces y sitios de venta pueden usarse EXCLUSIVAMENTE para precio/demanda de mercado de una pieza usada. Para cada elemento de despiece busca el precio de referencia individual de pieza original OEM usada (no nueva, no genérica, no alternativa ni reconstruida) en el mercado digital de México. Cada elemento debe incluir su propio precio, URL directa de referencia y texto breve identificador del anuncio; no reutilices un precio de conjunto o de otra pieza.
-- Asigna demanda individual "Alta", "Media" o "Baja". Fundamenta la estimación en señales observables de disponibilidad/interés cuando sea posible; no inventes volúmenes o búsquedas mensuales.
+REGLAS ESTRICTAS:
+- Compatibilidad y fuentes: Usa solo documentación/catálogos/manuales OEM del fabricante (prohibido foros, blogs o redes sociales para compatibilidad). Contrasta varias fuentes si hace falta y anota conflictos en "notes".
+- Solo piezas usadas originales OEM (nunca genéricas, alternativas, imitación ni reconstruidas).
+- Sondeo múltiple + 50% nueva original: Para cada pieza compara varias publicaciones reales del mercado digital mexicano (nunca uses solo el primer anuncio) para obtener una media justa usada OEM; apóyate en el precio de pieza nueva original (GM/ACDelco/catálogo oficial de marca) y su 50% como referencia comparativa para validar o calcular el precio usado.
+- Individual vs par/conjunto y regla 3:1: Si aplica venta individual y/o par/conjunto (asientos, viseras, rines, etc.), reporta precio individual y/o de conjunto cuando existan; si no hay precio de par/conjunto (ej. viseras), entrega precios individuales por separado para que el software sume las piezas sanas y aplique la regla local 3:1.
+- Daños: Marca "daniada":true solo si la falla reportada la afecta claramente (explica breve en "observacion_dano"); si es incierto, false.
+- Compresión: Textos ultra cortos y directos en el JSON (sin párrafos largos). Los conteos de "resumen" deben coincidir exactos con "parts".
 
-REGLAS DE DESPIECE Y DAÑO:
-- Incluye piezas OEM instaladas en la configuración documentada y que sean desmontables/vendibles, con una entrada individual por cada pieza y precio/demanda propios.
-- No agrupes pares o conjuntos (salvo un juego indivisible vendido habitualmente como unidad, que debe identificarse claramente). Separa izquierda/derecha: por ejemplo, cada amortiguador, disco, tambor, cáliper, horquilla, salpicadera, puerta, faro, calavera, rin y módulo por su lado/posición. No uses "par", "juego", "kit" o "conjunto" para esconder componentes separados. Un juego de asientos puede ser una sola unidad solo si se cotiza realmente como juego completo; si se puede vender por separado, desglósalo.
-- Separa los componentes específicos de configuración (motor, transmisión, clúster, rines/medidas, módulos y ECU) de piezas comunes/estructurales/suspensión/frenos/interiores (amortiguadores, discos/tambores, puertas, salpicaderas, cofre, calaveras, asientos). Describe la configuración/compatibilidad exacta o indica que no se pudo confirmar.
-- Contrasta las fallas/daños reportados con cada componente. Marca "daniada": true solo cuando el reporte afecte directamente la pieza o exista evidencia clara; usa "observacion_dano" para explicar el vínculo. Si el daño no puede determinarse, marca false y advierte que requiere inspección física.
-- No sustituyas faltantes con listas genéricas o precargadas. Si no se puede confirmar una pieza, no la incluyas y explica la limitación en "notes".
-
-Devuelve únicamente JSON válido, sin Markdown, con esta estructura:
+Devuelve ÚNICAMENTE JSON válido (sin Markdown ni texto extra):
 {
   "request_id": "${request.requestId}",
   "vin": "${request.vin}",
   "market": "Mexico",
   "status": "found | partial | not_found",
+  "resumen": { "total_piezas": 0, "piezas_danadas": 0, "piezas_sanas": 0 },
   "vin_breakdown": {
     "wmi": { "value": "${request.vin.slice(0, 3)}", "interpretation": null, "reference": null },
     "vds": { "value": "${request.vin.slice(3, 9)}", "interpretation": null, "reference": null },
     "vis": { "value": "${request.vin.slice(9, 17)}", "model_year_code": "${request.vin.slice(9, 10)}", "assembly_plant_code": "${request.vin.slice(10, 11)}", "interpretation": null, "reference": null }
   },
-  "sources": [{ "title": "documento técnico usado para compatibilidad", "url": "https://..." }],
+  "sources": [{ "title": "fuente OEM", "url": "https://..." }],
   "parts": [
     {
-      "pieza": "Nombre individual y lado/posición si aplica",
+      "pieza": "Nombre y lado/posición",
       "demanda": "Alta | Media | Baja",
-      "busquedas_info": "Evidencia cualitativa de disponibilidad/interés; sin cifras inventadas",
-      "demanda_referencia": "Breve fundamento o referencia",
+      "busquedas_info": "Señal breve de demanda",
+      "demanda_referencia": "Ref corta",
       "precio_mercado": 0,
-      "precio_referencia": "Descripción breve del anuncio de pieza original usada y MXN",
-      "precio_fuente_url": "https://enlace-directo-al-anuncio-usado",
-      "compatibilidad": "OEM, versión/motor/años o advertencia explícita si no se confirmó",
+      "precio_individual": 0,
+      "precio_conjunto": 0,
+      "precio_referencia": "Media de N anuncios usados OEM + ref 50% nueva original",
+      "precio_fuente_url": "https://...",
+      "compatibilidad": "OEM/motor/años cortos",
       "daniada": false,
       "observacion_dano": "",
       "imagen_url": "",
@@ -9206,8 +9202,7 @@ Devuelve únicamente JSON válido, sin Markdown, con esta estructura:
   ],
   "notes": ""
 }
-
-Cada pieza incluida debe tener demanda válida, precio MXN numérico mayor que cero, precio_referencia, URL HTTPS de su propio anuncio de pieza OEM usada y compatibilidad. "not_found" solo si no existe respaldo técnico y de mercado suficiente; "partial" si solo parte del despiece pudo verificarse. No inventes datos para llenar el esquema.`;
+Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_referencia, precio_fuente_url HTTPS y compatibilidad no vacía.`;
   }
 
   async startManualGeminiDespiece() {
