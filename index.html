@@ -8586,55 +8586,22 @@ class VehicleValuatorManager {
   }
 
   buildGeminiOemPrompt(request, rejectedSource = "", rejectionReason = "") {
-    const vehicle = [
-      `Marca ingresada: ${request.make || "no indicada"}`,
-      `Modelo ingresado: ${request.model || "no indicado"}`,
-      `Año ingresado: ${request.year || "no indicado"}`,
-      `Motor ingresado: ${request.engine || "no indicado"}`,
-      `VIN: ${request.vin}`
-    ].join("\n");
+    const vehicle = `Marca:${request.make || "N/D"} | Modelo:${request.model || "N/D"} | Año:${request.year || "N/D"} | Motor:${request.engine || "N/D"} | VIN:${request.vin}`;
     const retry = rejectedSource || rejectionReason
-      ? `\nLa respuesta o fuente anterior fue rechazada como no oficial, incompleta o incorrecta: ${rejectedSource || "no se proporcionó un enlace verificable"}\nMotivo: ${rejectionReason || "La fuente no corresponde al fabricante/vehículo/mercado solicitado."}\nNo vuelvas a usar ni citar la URL rechazada. Haz una búsqueda nueva y más estricta, contrastando otras fuentes técnicas confiables.`
+      ? `\nRECHAZO PREVIO (${rejectedSource || "sin URL"}): ${rejectionReason || "Fuente inválida"}. No repitas esa URL; busca fuentes técnicas válidas distintas.`
       : "";
 
-    return `Investiga el vehículo para el mercado de México y devuelve especificaciones técnicas respaldadas. Usa búsqueda web. Se permiten como fuentes: documentación técnica oficial del fabricante o importador, manuales de propietario y de taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos de piezas/aplicaciones que correspondan a esa generación o motor. También se permiten copias archivadas de documentos OEM fuera del dominio comercial actual del fabricante si el propio documento y sus metadatos permiten identificarlo como publicación auténtica del fabricante; indica siempre título y URL exacta. La fuente puede cubrir una generación, año-modelo o motor sin identificar el VIN individual.
-
-Vehículo solicitado:
-${vehicle}
-ID de solicitud: ${request.requestId}
-${retry}
+    return `Investiga este vehículo para México con búsqueda web. Fuentes permitidas: docs oficiales OEM/importador, manuales OEM, fichas técnicas, boletines y catálogos técnicos (incl. copias archivadas auténticas con título y URL exacta que abra el doc, no buscadores). Prohibido foros, blogs, redes, anuncios o NHTSA como autoridad.
+Vehículo: ${vehicle}
+ID: ${request.requestId}${retry}
 
 Reglas:
-- No uses foros, blogs, redes sociales, sitios de anuncios, marketplaces ni contenido generado por usuarios para sustentar especificaciones. No uses NHTSA como autoridad técnica para este vehículo mexicano.
-- Descompón el VIN según ISO 3779: WMI posiciones 1-3 (fabricante/origen; por ejemplo KL1 se asocia a GM Korea, pero confirma esa interpretación con una fuente fiable), VDS posiciones 4-9 y VIS posiciones 10-17. Examina posición 10 como código de año-modelo y posición 11 como planta de ensamble. No atribuyas significado a caracteres VDS ni decodifiques año/planta sin una tabla fiable del fabricante o documentación técnica; explica qué se pudo y qué no se pudo validar en vin_breakdown.
-- Usa el desglose para comprobar coherencia y orientar la búsqueda hacia plataforma, generación y motor correctos; no exijas que un manual o ficha técnica mencione el VIN exacto.
-- En "fields.details.value" resume también la configuración/equipamiento de fábrica documentado (transmisión, dirección hidráulica/eléctrica/mecánica, A/C, vidrios, bolsas de aire, frenos/ABS, código de motor y plataforma) para que sirva de base directa al despiece.
-- Busca y compara varias fuentes técnicas confiables si una sola no cubre todos los campos. Consolida sus hallazgos solo si son compatibles. Si existe una discrepancia relevante, prioriza la fuente más sólida y documenta claramente el conflicto y la razón en notes; no ocultes ni resuelvas con una suposición.
-- No inventes ni infieras datos. Usa null únicamente en campos sin respaldo suficiente.
-- Devuelve status "found" si la información solicitada está respaldada en conjunto; "partial" si se confirma al menos un campo pero faltan otros, incluso si no hay paginación o identificación VIN individual; "not_found" solo si no existe respaldo técnico fiable para ningún campo.
-- Para cada campo confirmado, incluye una referencia útil: cita breve o sección/referencia y, si difiere de la fuente principal, source_url. page es opcional; usa null cuando la fuente web no tenga páginas. Cada fuente debe tener título y URL exacta que abra el documento/página, no resultados de búsqueda.
-- Devuelve únicamente JSON válido, sin bloques Markdown. Conserva todas las llaves base y usa esta estructura:
-{
-  "request_id": "${request.requestId}",
-  "vin": "${request.vin}",
-  "market": "Mexico",
-  "status": "found | partial | not_found",
-  "source": { "manufacturer": null, "title": null, "url": null },
-  "sources": [{ "manufacturer": null, "title": null, "url": null }],
-  "vin_breakdown": {
-    "wmi": { "value": "${request.vin.slice(0, 3)}", "interpretation": null, "reference": null },
-    "vds": { "value": "${request.vin.slice(3, 9)}", "interpretation": null, "reference": null },
-    "vis": { "value": "${request.vin.slice(9, 17)}", "model_year_code": "${request.vin.slice(9, 10)}", "assembly_plant_code": "${request.vin.slice(10, 11)}", "interpretation": null, "reference": null }
-  },
-  "fields": {
-    "make": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
-    "model": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
-    "year": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
-    "engine": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null },
-    "details": { "value": null, "page": null, "quote": null, "reference": null, "source_url": null }
-  },
-  "notes": ""
-}`;
+- Descompón VIN ISO 3779: WMI(1-3), VDS(4-9), VIS(10-17, año pos.10, planta pos.11). No inventes VDS ni año/planta sin tabla fiable; explica en vin_breakdown. Usa el desglose para validar plataforma/generación/motor.
+- En "fields.details.value" resume breve la configuración de fábrica (transmisión, dirección, A/C, vidrios, airbags, frenos/ABS, código motor y plataforma).
+- Compara fuentes si hace falta; documenta conflictos en "notes". No inventes datos (usa null sin respaldo).
+- status: "found" (completo), "partial" (parcial), "not_found" (sin respaldo).
+- Textos cortos/directos en JSON minificado (sin Markdown ni texto extra). Conserva todas las llaves:
+{"request_id":"${request.requestId}","vin":"${request.vin}","market":"Mexico","status":"found | partial | not_found","source":{"manufacturer":null,"title":null,"url":null},"sources":[{"manufacturer":null,"title":null,"url":null}],"vin_breakdown":{"wmi":{"value":"${request.vin.slice(0, 3)}","interpretation":null,"reference":null},"vds":{"value":"${request.vin.slice(3, 9)}","interpretation":null,"reference":null},"vis":{"value":"${request.vin.slice(9, 17)}","model_year_code":"${request.vin.slice(9, 10)}","assembly_plant_code":"${request.vin.slice(10, 11)}","interpretation":null,"reference":null}},"fields":{"make":{"value":null,"page":null,"quote":null,"reference":null,"source_url":null},"model":{"value":null,"page":null,"quote":null,"reference":null,"source_url":null},"year":{"value":null,"page":null,"quote":null,"reference":null,"source_url":null},"engine":{"value":null,"page":null,"quote":null,"reference":null,"source_url":null},"details":{"value":null,"page":null,"quote":null,"reference":null,"source_url":null}},"notes":""}`;
   }
 
   async shareGeminiOemPrompt(request, rejectedSource = "", rejectionReason = "") {
@@ -9144,80 +9111,36 @@ Reglas:
 
   buildGeminiDespiecePrompt(request) {
     const verified = request.verifiedVehicleData;
-    const vinData = [
-      `Marca:${request.make || "N/D"}`,
-      `Modelo:${request.model || "N/D"}`,
-      `Año:${request.year || "N/D"}`,
-      `Motor:${request.engine || "N/D"}`,
-      `VIN:${request.vin}`,
-      `VIN_Breakdown:${verified?.vin_breakdown ? JSON.stringify(verified.vin_breakdown) : "N/D"}`
-    ].join(" | ");
+    const compactSources = Array.isArray(verified?.sources)
+      ? verified.sources.map(s => ({ t: s.title, u: s.url }))
+      : [];
+    const vinData = `Marca:${request.make || "N/D"}|Modelo:${request.model || "N/D"}|Año:${request.year || "N/D"}|Motor:${request.engine || "N/D"}|VIN:${request.vin}|WMI:${verified?.vin_breakdown?.wmi?.interpretation || "N/D"}|VIS:${verified?.vin_breakdown?.vis?.interpretation || "N/D"}`;
     const prevBase = verified
-      ? `Base_VIN_Fabricante:${JSON.stringify({ details: verified.details, sources: verified.sources, sourceDetails: verified.sourceDetails })}`
-      : "Base_VIN_Fabricante:Sin JSON previo; investiga primero especificaciones OEM de fábrica con el VIN antes de despiezar.";
+      ? `Config_VIN:${verified.details || "N/D"} | Fuentes_VIN:${JSON.stringify(compactSources)}`
+      : "Config_VIN:Sin JSON previo; investiga primero especificaciones OEM de fábrica con el VIN.";
 
-    return `Eres tasador pericial OEM en México. Responde en UN SOLO TURNO usando búsqueda web. No llames APIs externas.
+    return `Tasador OEM México. UN SOLO TURNO con búsqueda web. Sin APIs externas.
 
-BASE OBLIGATORIA (CADENA VIN -> FABRICANTE -> DESPIECE):
+BASE OBLIGATORIA (VIN -> FABRICANTE -> DESPIECE):
 ${vinData}
 ${prevBase}
-Fallas/Daños: ${request.failures || "Sin fallas reportadas."}
+Fallas/Daños: ${request.failures || "Sin fallas"}
 
-DIVISIÓN INTERNA DE CARGA (EN ESTE MISMO TURNO):
-1) FASE A - LISTA AMPLIA DEL DESPIECE (7 SISTEMAS): Con base en el VIN y la configuración documentada del fabricante (marca, modelo, año, motor, transmisión y equipo de fábrica), arma primero una lista amplia y exhaustiva (típico 55 a 80+ piezas reales) recorriendo los 7 sistemas completos, separando cada lado/posición (izq/der, del/tras) y excluyendo solo lo que no equipe de fábrica:
-   - S1 Motor/periféricos: motor completo, cabeza, múltiples admisión/escape, cuerpo aceleración, riel/inyectores, bobina/cables, sensores (CKP/CMP/MAP/MAF/O2), alternador, marcha, soportes motor/caja.
-   - S2 Transmisión/tren motriz: transmisión/caja, clutch/volante o turbina, palanca/chicotes, flechas/semiejes del izq/der.
-   - S3 Enfriamiento/A-C/combustible: radiador, motoventilador, depósito anticongelante, compresor/condensador A/C (si equipa), bomba gasolina, tanque, catalizador/escape.
-   - S4 Suspensión/dirección: amortiguadores del/tras izq/der, resortes, horquillas izq/der, mangos/mazas izq/der, puente/eje trasero, barra estabilizadora, cremallera, columna dirección.
-   - S5 Frenos: discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba frenos, booster, módulo ABS (si equipa).
-   - S6 Eléctrico/módulos: ECU, caja fusibles/BCM, clúster, motor limpiaparabrisas, switch encendido/llave, arnés.
-   - S7 Carrocería/cristales/interior: cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y trasero (o sala completa), viseras izq/der, tablero, volante, bolsas de aire (si equipa), cinturones, rines.
-   Prohibido bloquearte o devolver lista corta/vacía/nula: investiga en fuentes técnicas y entrega el despiece completo.
-2) FASE B - PRECIOS Y VALIDACIÓN: Con la lista ya armada, busca y cotiza cada pieza.
-3) FASE C - SALIDA: Entrega únicamente JSON válido comprimido.
+CARGA EN ESTE TURNO:
+1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables, izq/der y del/tras por separado, excluyendo solo lo que no equipe de fábrica; prohibido lista corta o vacía):
+   S1 Motor/periféricos (motor, cabeza, múltiples, cuerpo acel., riel/inyectores, bobina/cables, sensores, alternador, marcha, soportes).
+   S2 Transmisión (caja, clutch/volante o turbina, palanca/chicotes, flechas izq/der).
+   S3 Enfriamiento/A-C/comb. (radiador, motoventilador, depósito, compresor/condensador A/C si equipa, bomba/tanque gas., catalizador).
+   S4 Suspensión/dirección (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, columna).
+   S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba, booster, ABS si equipa).
+   S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, switch, arnés).
+   S7 Carrocería/cristales/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y tras/sala, viseras izq/der, tablero, volante, airbags si equipa, cinturones, rines).
+2) FASE B - PRECIOS: Sondea varias publicaciones reales MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original (GM/ACDelco/catálogo oficial). Reporta precio individual y conjunto (0 si no hay conjunto) para regla local 3:1.
+3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs).
 
-REGLAS ESTRICTAS:
-- Compatibilidad y fuentes: Usa solo documentación/catálogos/manuales OEM del fabricante (prohibido foros, blogs o redes sociales para compatibilidad). Contrasta varias fuentes si hace falta y anota conflictos en "notes".
-- Solo piezas usadas originales OEM (nunca genéricas, alternativas, imitación ni reconstruidas).
-- Sondeo múltiple + 50% nueva original: Para cada pieza compara varias publicaciones reales del mercado digital mexicano (nunca uses solo el primer anuncio) para obtener una media justa usada OEM; apóyate en el precio de pieza nueva original (GM/ACDelco/catálogo oficial de marca) y su 50% como referencia comparativa para validar o calcular el precio usado.
-- Individual vs par/conjunto y regla 3:1: Si aplica venta individual y/o par/conjunto (asientos, viseras, rines, etc.), reporta precio individual y/o de conjunto cuando existan; si no hay precio de par/conjunto (ej. viseras), entrega precios individuales por separado para que el software sume las piezas sanas y aplique la regla local 3:1.
-- Daños: Marca "daniada":true solo si la falla reportada la afecta claramente (explica breve en "observacion_dano"); si es incierto, false.
-- Compresión: Textos ultra cortos y directos en el JSON (sin párrafos largos). Los conteos de "resumen" deben coincidir exactos con "parts".
-
-Devuelve ÚNICAMENTE JSON válido (sin Markdown ni texto extra):
-{
-  "request_id": "${request.requestId}",
-  "vin": "${request.vin}",
-  "market": "Mexico",
-  "status": "found | partial | not_found",
-  "resumen": { "total_piezas": 0, "piezas_danadas": 0, "piezas_sanas": 0 },
-  "vin_breakdown": {
-    "wmi": { "value": "${request.vin.slice(0, 3)}", "interpretation": null, "reference": null },
-    "vds": { "value": "${request.vin.slice(3, 9)}", "interpretation": null, "reference": null },
-    "vis": { "value": "${request.vin.slice(9, 17)}", "model_year_code": "${request.vin.slice(9, 10)}", "assembly_plant_code": "${request.vin.slice(10, 11)}", "interpretation": null, "reference": null }
-  },
-  "sources": [{ "title": "fuente OEM", "url": "https://..." }],
-  "parts": [
-    {
-      "pieza": "Nombre y lado/posición",
-      "demanda": "Alta | Media | Baja",
-      "busquedas_info": "Señal breve de demanda",
-      "demanda_referencia": "Ref corta",
-      "precio_mercado": 0,
-      "precio_individual": 0,
-      "precio_conjunto": 0,
-      "precio_referencia": "Media de N anuncios usados OEM + ref 50% nueva original",
-      "precio_fuente_url": "https://...",
-      "compatibilidad": "OEM/motor/años cortos",
-      "daniada": false,
-      "observacion_dano": "",
-      "imagen_url": "",
-      "imagen_fuente_url": ""
-    }
-  ],
-  "notes": ""
-}
-Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_referencia, precio_fuente_url HTTPS y compatibilidad no vacía.`;
+Formato exacto (cada elemento de "parts" es un arreglo de 9 posiciones: [pieza_lado, "A|M|B", precio_ind, precio_conj, "https_url_o_indice_sources", "ref_precio_corta", "compat_corta", daniada_1_o_0, "obs_dano"]):
+{"request_id":"${request.requestId}","vin":"${request.vin}","market":"Mexico","status":"found | partial | not_found","resumen":{"total_piezas":0,"piezas_danadas":0,"piezas_sanas":0},"vin_breakdown":{"wmi":{"value":"${request.vin.slice(0, 3)}","interpretation":null,"reference":null},"vds":{"value":"${request.vin.slice(3, 9)}","interpretation":null,"reference":null},"vis":{"value":"${request.vin.slice(9, 17)}","model_year_code":"${request.vin.slice(9, 10)}","assembly_plant_code":"${request.vin.slice(10, 11)}","interpretation":null,"reference":null}},"sources":[{"title":"fuente OEM o listado MX","url":"https://..."}],"parts":[["Nombre lado","A",0,0,0,"Media N anuncios + 50% nueva","OEM/años",0,""]],"notes":""}
+"resumen" debe coincidir exacto con "parts". Cada fila requiere demanda A/M/B, precio_ind > 0, URL HTTPS válida (directa o por índice en "sources") y compatibilidad.`;
   }
 
   async startManualGeminiDespiece() {
@@ -9335,71 +9258,106 @@ Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_ref
       throw new Error("El código de planta no coincide con la posición 11 del VIN.");
     }
 
+    const cleanUrl = value => {
+      const raw = String(value ?? "").trim();
+      const mdMatch = raw.match(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/i);
+      return mdMatch ? mdMatch[1].trim() : raw;
+    };
+
     const rawSources = Array.isArray(response.sources) ? response.sources : [];
     const sources = rawSources.map(source => {
       let url;
       try {
-        url = new URL(String(source?.url || ""));
+        url = new URL(cleanUrl(source?.url || source?.u || ""));
       } catch (error) {
         throw new Error("Cada fuente técnica debe tener una URL HTTPS válida y un título.");
       }
-      if (url.protocol !== "https:" || !String(source?.title || "").trim()) {
+      const title = String(source?.title || source?.t || "").trim();
+      if (url.protocol !== "https:" || !title) {
         throw new Error("Cada fuente técnica debe tener una URL HTTPS válida y un título.");
       }
-      return { title: String(source.title).trim(), url: url.href };
+      return { title, url: url.href };
     });
     if (!sources.length) throw new Error("La respuesta no contiene fuentes técnicas. No se cargarán piezas sin referencias.");
     const rawParts = Array.isArray(response.parts) ? response.parts : [];
     if (!rawParts.length) throw new Error("No hay piezas verificadas para cargar. No se usará una lista precargada.");
 
+    const demandMap = { A: "Alta", M: "Media", B: "Baja", ALTA: "Alta", MEDIA: "Media", BAJA: "Baja" };
     const seenParts = new Set();
-    const parts = rawParts.map((part, index) => {
+    const parts = rawParts.map((rawPart, index) => {
+      const isTuple = Array.isArray(rawPart);
+      const part = isTuple
+        ? {
+            pieza: rawPart[0],
+            demanda: rawPart[1],
+            precio_individual: rawPart[2],
+            precio_conjunto: rawPart[3],
+            precio_mercado: Number(rawPart[2]) > 0 ? Number(rawPart[2]) : Number(rawPart[3]),
+            precio_fuente_url: typeof rawPart[4] === "number" || /^\d+$/.test(String(rawPart[4] ?? "").trim())
+              ? (sources[Number(rawPart[4])]?.url || sources[0]?.url || "")
+              : rawPart[4],
+            precio_referencia: rawPart[5] || "Media usada OEM",
+            compatibilidad: rawPart[6],
+            daniada: rawPart[7] === 1 || rawPart[7] === true || rawPart[7] === "1",
+            observacion_dano: rawPart[8] || ""
+          }
+        : rawPart;
+
       const name = String(part?.pieza || "").trim();
       if (!name) throw new Error(`La pieza ${index + 1} no tiene nombre.`);
       const normalizedName = name.toLocaleLowerCase();
       if (seenParts.has(normalizedName)) throw new Error(`La pieza "${name}" está duplicada; distingue lado/posición o elimina el duplicado.`);
       seenParts.add(normalizedName);
-      if (!["Alta", "Media", "Baja"].includes(part.demanda)) throw new Error(`"${name}" debe tener demanda Alta, Media o Baja.`);
-      const price = Number(part.precio_mercado);
+
+      const mappedDemand = demandMap[String(part?.demanda || "").trim().toUpperCase()] || part?.demanda;
+      if (!["Alta", "Media", "Baja"].includes(mappedDemand)) throw new Error(`"${name}" debe tener demanda Alta, Media o Baja.`);
+
+      const precioIndividual = Number(part.precio_individual) > 0 ? Number(part.precio_individual) : Number(part.precio_mercado);
+      const precioConjunto = Number(part.precio_conjunto) > 0 ? Number(part.precio_conjunto) : 0;
+      const price = Number(part.precio_mercado) > 0 ? Number(part.precio_mercado) : precioIndividual;
       if (!Number.isFinite(price) || price <= 0) throw new Error(`"${name}" no tiene precio de pieza usada mayor que cero.`);
+
       let priceUrl;
+      const rawPriceUrl = typeof part.precio_fuente_url === "number"
+        ? (sources[part.precio_fuente_url]?.url || "")
+        : cleanUrl(part.precio_fuente_url);
       try {
-        priceUrl = new URL(String(part.precio_fuente_url || ""));
+        priceUrl = new URL(rawPriceUrl);
       } catch (error) {
         throw new Error(`"${name}" necesita una URL HTTPS individual para verificar su precio de pieza usada.`);
       }
-      if (priceUrl.protocol !== "https:" || !String(part.precio_referencia || "").trim()) {
+      const priceRef = String(part.precio_referencia || "").trim();
+      if (priceUrl.protocol !== "https:" || !priceRef) {
         throw new Error(`"${name}" necesita una referencia de anuncio y URL HTTPS de su propia pieza OEM usada.`);
       }
       if (typeof part.daniada !== "boolean") throw new Error(`"${name}" debe indicar daniada como true o false.`);
-      if (part.daniada && !String(part.observacion_dano || "").trim()) throw new Error(`"${name}" está marcada dañada pero no explica qué falla reportada la afecta.`);
+      const obsDano = String(part.observacion_dano || "").trim();
+      if (part.daniada && !obsDano) throw new Error(`"${name}" está marcada dañada pero no explica qué falla reportada la afecta.`);
       const compatibility = String(part.compatibilidad || "").trim();
       if (!compatibility) throw new Error(`"${name}" necesita indicar su compatibilidad o por qué no pudo confirmarse.`);
       const safeUrl = value => {
         try {
-          const parsed = new URL(String(value || ""));
+          const parsed = new URL(cleanUrl(value));
           return parsed.protocol === "https:" ? parsed.href : "";
         } catch (error) {
           return "";
         }
       };
-      const precioIndividual = Number(part.precio_individual) > 0 ? Number(part.precio_individual) : price;
-      const precioConjunto = Number(part.precio_conjunto) > 0 ? Number(part.precio_conjunto) : 0;
       return {
         id: index,
         pieza: name,
-        demanda: part.demanda,
-        busquedas_info: String(part.busquedas_info || `Demanda ${part.demanda}`),
+        demanda: mappedDemand,
+        busquedas_info: String(part.busquedas_info || `Demanda ${mappedDemand}`),
         demanda_referencia: String(part.demanda_referencia || ""),
         precio_mercado: price,
         precio_individual: precioIndividual,
         precio_conjunto: precioConjunto,
         modo_venta: "individual",
-        precio_referencia: String(part.precio_referencia).trim(),
+        precio_referencia: priceRef,
         precio_fuente_url: priceUrl.href,
         compatibilidad: compatibility,
         daniada: part.daniada,
-        observacion_dano: String(part.observacion_dano || ""),
+        observacion_dano: obsDano,
         imagen_url: safeUrl(part.imagen_url),
         imagen_fuente_url: safeUrl(part.imagen_fuente_url),
         variantes: []
