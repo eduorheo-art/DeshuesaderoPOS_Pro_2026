@@ -9429,7 +9429,7 @@ CARGA EN ESTE TURNO:
    S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba de frenos, booster, ABS si equipa).
    S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, 'Switch de encendido (cilindro/carcasa)' o botón Push-to-Start, 'Pastilla de encendido', 'Antena inmovilizadora', 'Módulo inmovilizador / IMMO Box' si equipa, 'Seguro eléctrico de columna ESL/ELV' si equipa, arnés).
    S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, cada asiento por separado, viseras izq/der, tablero, volante, airbags si equipa, cinturones, cada rin por separado).
-2) FASE B - PRECIOS Y KITS/PAQUETES: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Cada fila = 1 pieza (p_ind = precio de esa pieza sola). Pon p_conj > 0 ÚNICAMENTE si existe un kit o paquete real verificable en mercado (motor 3/4, conversión a estándar, kit de encendido/arranque, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, etc.); si no aplica, pon p_conj = 0. Para el kit de encendido/arranque, investiga en info OEM del fabricante qué módulos van hermanados criptográficamente en ESTE vehículo/año (ej. switch/botón + antena + llave + ECU, IMMO Box/BCM/SKIM/KVM, clúster o ESL/ELV según plataforma) y lístalos en pos.9 ('detalle_conjunto') sin plantillas fijas.
+2) FASE B - PRECIOS Y KITS/PAQUETES: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Cada fila = 1 pieza (p_ind = precio de esa pieza sola). Pon p_conj > 0 ÚNICAMENTE en la pieza principal del kit/paquete si existe un combo real verificable en mercado (motor 3/4, conversión a estándar, kit de encendido/arranque en el Switch/botón, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, etc.); en los componentes secundarios (ej. pastilla de encendido, antena, asientos adicionales) pon p_conj = 0 para no duplicar el kit. En pos.9 ('detalle_conjunto') PROHIBIDO poner frases genéricas como 'Kit arranque hermanado' o 'Kit completo': enumera con comas los nombres exactos de cada pieza incluida para ESE vehículo/año (y si un módulo como clúster o BCM no va hermanado ni es indispensable, acláralo breve: ej. 'No requiere clúster').
 3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs). Omite campos vacíos innecesarios.
 
 Formato exacto (cada fila de "parts": [pieza, "A|M|B", p_ind, p_conj, src_idx_o_url, "ref_corta", "compat_corta", 0|1, "obs_dano", "detalle_conjunto"]):
@@ -11360,7 +11360,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (/visera/.test(name)) return "viseras";
     if (/\brin\b|\brines\b/.test(name)) return "rines";
     if (/\binyector/.test(name)) return "inyectores";
-    if (/switch.*encendido|cilindro.*encendido|antena.*inmovil|inmovilizador|immo\s*box|m[oó]dulo.*skim|push.*start|seguro.*columna.*(esl|elv)|kit.*(encendido|arranque)/.test(name)) return "switch_inmovilizador";
+    if (!/pastilla.*encendido/i.test(name) && /switch.*encendido|cilindro.*encendido|antena.*inmovil|inmovilizador|immo\s*box|m[oó]dulo.*skim|push.*start|seguro.*columna.*(esl|elv)|kit.*(encendido|arranque)/.test(name)) return "switch_inmovilizador";
     return null;
   }
 
@@ -11523,23 +11523,47 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const item = this.currentPiecesList[idx];
     if (!item) return;
     const fam = this._getBundleFamily(item);
-    let detalle = String(item.detalle_conjunto || "").trim();
-    if (!detalle && fam) {
+    const rawDetail = String(item.detalle_conjunto || "").trim();
+    const isGenericPhrase = !rawDetail || (!/[,;+]/.test(rawDetail) && /^(kit|paquete|conjunto)\b/i.test(rawDetail));
+
+    let itemsList = [];
+    if (!isGenericPhrase) {
+      itemsList = rawDetail
+        .split(/\s*[,;+]\s*/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    if (itemsList.length <= 1 && fam) {
       const siblings = this.currentPiecesList
-        .filter((other, oIdx) => oIdx !== idx && (
-          this._getBundleFamily(other) === fam ||
-          (fam === "motor" && this._getBundleFamily(other) === "motor_cabeza") ||
-          (fam === "transmision_conversion" && this._getBundleFamily(other) === "transmision_subpart")
-        ))
+        .filter((other, oIdx) => {
+          if (oIdx === idx) return false;
+          const oFam = this._getBundleFamily(other);
+          if (oFam === fam) return true;
+          if (fam === "motor" && oFam === "motor_cabeza") return true;
+          if (fam === "transmision_conversion" && oFam === "transmision_subpart") return true;
+          if (fam === "switch_inmovilizador") {
+            const rawOther = String(other.pieza_individual || other.pieza || "").toLowerCase();
+            return /\b(ecu|ecm|pcm)\b|computadora.*motor|inmovilizador|immo\s*box|antena.*inmovil|\bbcm\b|smart\s*key|\bkvm\b|pastilla.*encendido/.test(rawOther);
+          }
+          return false;
+        })
         .map(other => other.pieza_individual || other.pieza)
         .filter(Boolean);
-      if (siblings.length > 0) detalle = siblings.join(", ");
+      const selfName = item.pieza_individual || item.pieza;
+      itemsList = [...new Set([selfName, ...siblings])];
     }
+
     const bundleLabel = this._getBundleModeLabel(item, fam);
     const modo = item.modo_venta === "conjunto" ? bundleLabel : "Individual";
     const precio = Number(item.precio_mercado || 0).toLocaleString();
+    const formattedList = itemsList.length > 0
+      ? itemsList.map(name => `• ${name}`).join("\n")
+      : (rawDetail || "• Incluye las piezas agrupadas de esta sección para el vehículo valuado.");
+    const extraNote = isGenericPhrase && rawDetail ? `\n\nNota: ${rawDetail}` : "";
+
     alert(
-      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este ${bundleLabel.toLowerCase()}:\n${detalle || "Incluye las piezas agrupadas de esta sección para el vehículo valuado."}`
+      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nPiezas incluidas en este ${bundleLabel.toLowerCase()}:\n${formattedList}${extraNote}`
     );
   }
 
