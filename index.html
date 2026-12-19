@@ -11894,6 +11894,67 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     await this.completeBuyAndRegister(costo);
   }
 
+  _buildCompactDespieceSnapshot() {
+    const demCode = { Alta: "A", Media: "M", Baja: "B" };
+    return {
+      v: 1,
+      p: (this.currentPiecesList || []).map((item, idx) => {
+        const row = [
+          String(item.pieza_individual || item.pieza || "").trim(),
+          demCode[item.demanda] || "M",
+          Number(item.precio_individual || item.precio_mercado || 0),
+          Number(item.precio_conjunto || 0),
+          item.modo_venta === "conjunto" ? "C" : "I",
+          this.damagedPieceIndexes.has(idx) ? 1 : 0,
+          String(item.compatibilidad || "").trim(),
+          String(item.detalle_conjunto || "").trim()
+        ];
+        while (row.length > 6 && !row[row.length - 1]) row.pop();
+        return row;
+      })
+    };
+  }
+
+  async _compressDespieceSnapshot(snapshot) {
+    const json = JSON.stringify(snapshot);
+    if (typeof CompressionStream !== "function") {
+      return `[DESPIECE_JSON]:${json}`;
+    }
+    try {
+      const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+      const buf = await new Response(stream).arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return `[DESPIECE_GZ]:${btoa(bin)}`;
+    } catch (_) {
+      return `[DESPIECE_JSON]:${json}`;
+    }
+  }
+
+  static async decompressDespieceSnapshot(notasText) {
+    const text = String(notasText || "");
+    const gzMatch = text.match(/\[DESPIECE_GZ\]:([A-Za-z0-9+/=]+)/);
+    if (gzMatch && typeof DecompressionStream === "function") {
+      try {
+        const bin = atob(gzMatch[1]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+        return JSON.parse(await new Response(stream).text());
+      } catch (_) {
+        return null;
+      }
+    }
+    const jsonMatch = text.match(/\[DESPIECE_JSON\]:(\{[^\n]+\})/);
+    if (jsonMatch) {
+      try { return JSON.parse(jsonMatch[1]); } catch (_) { return null; }
+    }
+    return null;
+  }
+
   async completeBuyAndRegister(costoCompra) {
     this.readFormInputs();
     const model = this.currentModelName || `${this.marca} ${this.vehiculo} ${this.anio} ${this.motor}`.trim();
@@ -11923,7 +11984,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const colorFinal = (colorInput && colorInput.value.trim())
       || (this.vehicleColor && this.vehicleColor !== "Por verificar" ? this.vehicleColor : "No especificado");
 
-    // 2. Dar de alta el vehículo en patio (yonkeDB)
+    // 2. Dar de alta el vehículo en patio (yonkeDB) con respuesta de despiece comprimida (sin prompts)
+    const compressedDespiece = await this._compressDespieceSnapshot(this._buildCompactDespieceSnapshot());
     const cloudSaves = [];
     if (window.yonkeDB && typeof window.yonkeDB.addVehicle === "function") {
       const newVehicle = window.yonkeDB.addVehicle({
@@ -11938,7 +12000,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         notas: [
           `Comprado tras valuación in situ con regla 3:1. Rescatable: $${(this.lastRescatable || 0).toLocaleString()}`,
           this.vehicleSourceDetails ? `Datos OEM del vehículo: ${this.vehicleSourceDetails}` : "",
-          this.despieceSourceDetails ? `Fuentes técnicas del despiece: ${this.despieceSourceDetails}` : ""
+          this.despieceSourceDetails ? `Fuentes técnicas del despiece: ${this.despieceSourceDetails}` : "",
+          compressedDespiece
         ].filter(Boolean).join("\n")
       });
       if (newVehicle?._cloudSave) cloudSaves.push(newVehicle._cloudSave);
@@ -11989,6 +12052,9 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               item.demanda_referencia ? `Referencia de demanda: ${item.demanda_referencia}` : "",
               item.precio_referencia ? `Precio referencial OEM usado: $${precioBase} MXN; ${item.precio_referencia}` : "",
               item.precio_fuente_url ? `Fuente precio: ${item.precio_fuente_url}` : "",
+              Number(item.precio_conjunto) > 0
+                ? `[KIT_OPT: ind=${Number(item.precio_individual || precioBase)}; conj=${Number(item.precio_conjunto)}; modo=${item.modo_venta === "conjunto" ? "conjunto" : "individual"}${item.detalle_conjunto ? `; det=${String(item.detalle_conjunto).trim()}` : ""}]`
+                : "",
               item.observacion_dano || ""
             ].filter(Boolean).join(" "),
             fotos: mainPhoto ? [mainPhoto] : [],
@@ -12026,6 +12092,12 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       if (typeof window.appManager.initializeInventoryFilters === "function") window.appManager.initializeInventoryFilters();
       if (typeof window.appManager.renderInventoryTable === "function") window.appManager.renderInventoryTable();
     }
+
+    this.geminiDespieceCandidate = null;
+    const despiecePromptEl = document.getElementById("valuator-despiece-prompt");
+    if (despiecePromptEl) despiecePromptEl.value = "";
+    const vinPromptEl = document.getElementById("valuator-gemini-prompt");
+    if (vinPromptEl) vinPromptEl.value = "";
 
     alert(
       `🎉 ¡VEHÍCULO COMPRADO E INGRESADO A PATIO CON ÉXITO!\n\n` +
