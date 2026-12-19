@@ -1762,14 +1762,17 @@
             </button>
           </div>
           <div id="valuator-gemini-preview" class="hidden md:col-span-12 rounded-xl border border-slate-200 bg-white p-3">
-            <p class="text-xs font-bold text-slate-800">Fuente declarada por Gemini (abre el enlace para revisarla):</p>
+            <p class="text-xs font-bold text-slate-800">Fuentes declaradas por Gemini (abre los enlaces para revisarlas):</p>
             <a id="valuator-gemini-source-link" class="hidden mt-1 block break-all text-xs text-blue-700 underline" target="_blank" rel="noopener noreferrer"></a>
             <div id="valuator-gemini-sources-list" class="mt-1 space-y-1"></div>
-            <pre id="valuator-gemini-preview-text" class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700"></pre>
-            <label for="valuator-gemini-reject-reason" class="mt-3 block text-xs font-bold text-slate-700">Motivo para pedir otra búsqueda (opcional)</label>
-            <input id="valuator-gemini-reject-reason" type="text" placeholder="Ej.: el dominio no es del fabricante o no corresponde a México" class="mt-1 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs" />
-            <label for="valuator-source-details-input" class="mt-3 block text-xs font-bold text-slate-700">Fuente y evidencia que se guardará con el vehículo</label>
-            <textarea id="valuator-source-details-input" rows="3" readonly class="mt-1 w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700"></textarea>
+            <details class="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+              <summary class="cursor-pointer text-xs font-bold text-slate-700 select-none">Ver detalles y evidencia técnica</summary>
+              <pre id="valuator-gemini-preview-text" class="mt-2 whitespace-pre-wrap break-words text-xs text-slate-700"></pre>
+              <label for="valuator-gemini-reject-reason" class="mt-3 block text-xs font-bold text-slate-700">Motivo para pedir otra búsqueda (opcional)</label>
+              <input id="valuator-gemini-reject-reason" type="text" placeholder="Ej.: el dominio no es del fabricante o no corresponde a México" class="mt-1 w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs" />
+              <label for="valuator-source-details-input" class="mt-3 block text-xs font-bold text-slate-700">Fuente y evidencia que se guardará con el vehículo</label>
+              <textarea id="valuator-source-details-input" rows="3" readonly class="mt-1 w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700"></textarea>
+            </details>
             <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">
               <button type="button" id="valuator-gemini-retry-btn" class="py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow transition cursor-pointer">
                 Fuente incorrecta: pedir otra búsqueda
@@ -1926,7 +1929,10 @@
           </div>
           <div id="valuator-despiece-review" class="hidden rounded-xl border border-slate-200 bg-white p-3">
             <p id="valuator-despiece-review-summary" class="whitespace-pre-wrap text-xs text-slate-700"></p>
-            <div id="valuator-despiece-sources" class="mt-2 space-y-1"></div>
+            <details id="valuator-despiece-details" class="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+              <summary id="valuator-despiece-details-summary" class="cursor-pointer text-xs font-bold text-slate-700 select-none">Ver enlaces y detalles de fuentes/precios</summary>
+              <div id="valuator-despiece-sources" class="mt-2 space-y-1"></div>
+            </details>
             <button type="button" id="valuator-despiece-apply-btn" class="mt-3 w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl" disabled>
               Cargar piezas y calcular oferta
             </button>
@@ -9396,9 +9402,18 @@ Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_ref
     try {
       const candidate = this.parseGeminiDespieceResponse();
       this.geminiDespieceCandidate = candidate;
+      const totalParts = candidate.parts.length;
+      const damagedCount = candidate.parts.filter(part => part.daniada).length;
+      const healthyCount = totalParts - damagedCount;
       summary.textContent = candidate.response.status === "not_found"
         ? `Gemini no encontró piezas con respaldo suficiente. No se cargará ninguna lista genérica. ${candidate.response.notes || ""}`
-        : `Respuesta ${candidate.response.status}: ${candidate.parts.length} piezas con demanda, precio y referencia individual. Daños marcados: ${candidate.parts.filter(part => part.daniada).length}. ${candidate.response.notes || ""}`;
+        : `Respuesta ${candidate.response.status}: ${totalParts} piezas (${healthyCount} sanas, ${damagedCount} dañadas). ${candidate.response.notes || ""}`;
+      const detailsEl = document.getElementById("valuator-despiece-details");
+      const detailsSummaryEl = document.getElementById("valuator-despiece-details-summary");
+      if (detailsEl) detailsEl.open = false;
+      if (detailsSummaryEl) {
+        detailsSummaryEl.textContent = `Ver enlaces y detalles (${candidate.sources.length} fuentes técnicas, ${totalParts} referencias de precio)`;
+      }
       sourcesContainer.replaceChildren();
       candidate.sources.forEach(source => {
         const link = document.createElement("a");
@@ -9452,7 +9467,10 @@ Cada entrada de "parts" requiere demanda válida, precio_mercado > 0, precio_ref
     this.calculateOffer();
     const diagnosis = document.getElementById("valuator-ai-diagnosis-result");
     if (diagnosis) {
-      diagnosis.textContent = `Despiece importado desde respuesta Gemini: ${candidate.parts.length} piezas; ${this.damagedPieceIndexes.size} marcadas con daño. Fuentes técnicas enlazadas en la revisión.`;
+      const totalParts = candidate.parts.length;
+      const damagedCount = this.damagedPieceIndexes.size;
+      const healthyCount = Math.max(0, totalParts - damagedCount);
+      diagnosis.textContent = `Despiece importado: ${totalParts} piezas totales (${healthyCount} sanas, ${damagedCount} marcadas con daño).`;
       diagnosis.classList.remove("hidden");
     }
     document.getElementById("valuator-despiece-status").textContent = "Despiece cargado. La oferta usa las piezas sanas de demanda Alta y Media; revisa daños y referencias antes de cerrar el trato.";
@@ -11063,7 +11081,18 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
-    let html = "";
+    const totalCount = this.currentPiecesList.length;
+    const damagedCount = this.damagedPieceIndexes.size;
+    const healthyCount = Math.max(0, totalCount - damagedCount);
+    let html = `
+      <div class="mb-2 px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
+        <span>Total: ${totalCount} piezas</span>
+        <div class="flex items-center gap-3">
+          <span class="text-emerald-700">Sanas: ${healthyCount}</span>
+          <span class="text-rose-700">Dañadas: ${damagedCount}</span>
+        </div>
+      </div>
+    `;
     this.currentPiecesList.forEach((item, idx) => {
       const isDamaged = this.damagedPieceIndexes.has(idx);
       const pieceName = escapeHtml(item.pieza);
@@ -11071,8 +11100,6 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         const url = String(value ?? "").trim();
         return /^https:\/\//i.test(url) ? url : "";
       };
-      const imageUrl = escapeHtml(safeHttpsUrl(item.imagen_url));
-      const imageSourceUrl = escapeHtml(safeHttpsUrl(item.imagen_fuente_url));
       const priceSourceUrl = escapeHtml(safeHttpsUrl(item.precio_fuente_url));
       const variants = (item.variantes || []).map((variant, variantIdx) => `
         <label class="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
@@ -11101,11 +11128,6 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               : 'bg-white border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/20 shadow-sm'
           }"
         >
-          <div class="relative w-24 h-20 sm:w-28 sm:h-24 shrink-0 rounded-xl overflow-hidden border border-slate-200 bg-slate-100" data-reference-image>
-            ${imageUrl ? `<img src="${imageUrl}" alt="${pieceName}" loading="lazy" referrerpolicy="no-referrer" class="w-full h-full object-contain" onerror="this.remove();this.parentElement.querySelector('[data-image-fallback]').classList.remove('hidden')"/>` : ""}
-            <div data-image-fallback class="${imageUrl ? "hidden" : ""} w-full h-full flex items-center justify-center text-[10px] text-slate-400 text-center px-1">Sin imagen disponible</div>
-            <span class="absolute bottom-0 right-0 bg-slate-900/80 text-white text-[8px] px-1.5 py-0.5 rounded-tl-md">Imagen de referencia</span>
-          </div>
           <div class="flex items-start gap-3 min-w-0 flex-1">
             <div class="w-7 h-7 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
               isDamaged ? 'bg-rose-600 text-white shadow' : 'bg-slate-100 text-slate-500 border border-slate-200'
@@ -11136,7 +11158,6 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               ${isDamaged && item.observacion_dano ? `<div class="mt-1 text-[10px] font-semibold text-rose-700">Daño reportado: ${escapeHtml(item.observacion_dano)}</div>` : ""}
               ${priceSourceUrl ? `<a href="${priceSourceUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="mt-1 inline-block text-[10px] text-blue-700 underline">Referencia de precio usado: ${escapeHtml(item.precio_referencia || "ver anuncio")}</a>` : ""}
               ${variants ? `<fieldset class="mt-2 p-2 rounded-lg bg-slate-50 border border-slate-200" onclick="event.stopPropagation()"><legend class="px-1 text-[10px] font-bold text-slate-500">Variantes OEM: selecciona la correcta</legend><div class="space-y-1">${variants}</div></fieldset>` : ""}
-              ${imageSourceUrl ? `<a href="${imageSourceUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="mt-1 inline-block text-[9px] text-blue-600 underline">Fuente de imagen: ${escapeHtml(item.imagen_tipo || "OEM")}</a>` : ""}
             </div>
           </div>
           <div class="text-right shrink-0 ml-2">
