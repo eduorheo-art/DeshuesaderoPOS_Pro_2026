@@ -9141,15 +9141,15 @@ ${prevBase}
 Fallas/Daños: ${request.failures || "Sin fallas"}
 
 CARGA EN ESTE TURNO:
-1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables; desglosa piezas separables en entradas propias: nunca unas 'riel con inyectores' ni 'bomba con booster'; separa izq/der y del/tras; excluye solo lo no equipado de fábrica; prohibido lista corta/vacía):
-   S1 Motor (motor 3/4, cabeza, múltiples adm/esc, cuerpo acel., riel, inyectores, bobina, cables, sensores, alternador, marcha, soportes).
-   S2 Transmisión (caja, conversión a estándar si aplica al vehículo, clutch/volante o turbina, palanca/chicotes, flechas izq/der).
+1) FASE A - DESPIECE 7 SISTEMAS (55-80+ piezas reales OEM desmontables; desglosa SIEMPRE piezas separables en entradas propias: NUNCA pongas 'Juego de 4 inyectores', 'Juego de rines', 'Riel con inyectores' ni 'Bomba con booster' como única fila; lista cada inyector, rin, asiento, disco, cáliper y lado izq/der o del/tras por separado; excluye solo lo no equipado de fábrica; prohibido lista corta/vacía):
+   S1 Motor (motor 3/4; incluye 'Cabeza de motor' SOLO si fallas reportan humo/desvielado/calentamiento; múltiples adm/esc, cuerpo acel., riel, cada inyector por separado, bobina, cables, sensores, alternador, marcha, soportes).
+   S2 Transmisión (transmisión; si la caja está sana y aplica al modelo, cotiza 'Conversión a transmisión estándar' con p_conj > 0; si fallas dicen que la caja no sirve, desglosa por separado sin conversión: clutch/volante, palanca/chicotes, flechas izq/der).
    S3 Enfriamiento/A-C/comb. (radiador, motoventilador, depósito, compresor/condensador A/C si equipa, bomba/tanque gas., catalizador).
    S4 Suspensión/dir. (amortiguadores y resortes del/tras izq/der, horquillas izq/der, mangos/mazas izq/der, puente tras., estabilizadora, cremallera, columna).
    S5 Frenos (discos del izq/der, cálipers izq/der, tambores/frenos tras izq/der, bomba, booster, ABS si equipa).
    S6 Eléctrico/módulos (ECU, fusibles/BCM, clúster, limpiaparabrisas, switch, arnés).
-   S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, asientos del izq/der y tras/sala, viseras izq/der, tablero, volante, airbags si equipa, cinturones, rines).
-2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Si una pieza aplica como conjunto (ej. motor 3/4 o completo, sala de asientos, o conversión a estándar según tracción/configuración del vehículo investigada en internet), cotiza p_conj > 0 y en la pos.9 ('detalle_conjunto') lista corto los componentes reales que incluye ese conjunto para ESTE vehículo (investigados en internet, sin plantillas fijas).
+   S7 Carrocería/interior (cofre, salpicaderas izq/der, fascias del/tras, parrilla, puertas del/tras izq/der, cajuela, faros izq/der, calaveras izq/der, espejos izq/der, parabrisas, medallón, elevadores/cristales izq/der, cada asiento por separado, viseras izq/der, tablero, volante, airbags si equipa, cinturones, cada rin por separado).
+2) FASE B - PRECIOS Y CONJUNTOS: Sondea varias publicaciones MX de pieza usada OEM (nunca genérica/reconstruida ni un solo anuncio) + ref 50% nueva original. Para cualquier conjunto/par/juego posible (motor 3/4, conversión a estándar, sala de asientos, pares de faros/calaveras/espejos/amortiguadores/horquillas/mangos/flechas/frenos, juego de rines, etc.) pon p_ind (precio 1 pieza) y p_conj (precio conjunto > 0), y en pos.9 ('detalle_conjunto') lista corto los componentes reales investigados en internet para ESTE vehículo (sin plantillas fijas).
 3) FASE C - SALIDA ULTRA COMPACTA: Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown ni corchetes [] en URLs). Omite campos vacíos innecesarios.
 
 Formato exacto (cada fila de "parts": [pieza, "A|M|B", p_ind, p_conj, src_idx_o_url, "ref_corta", "compat_corta", 0|1, "obs_dano", "detalle_conjunto"]):
@@ -9361,6 +9361,7 @@ Cada fila requiere demanda A/M/B, p_ind > 0, URL HTTPS válida (directa o índic
       return {
         id: index,
         pieza: name,
+        pieza_individual: name,
         demanda: mappedDemand,
         busquedas_info: String(part.busquedas_info || `Demanda ${mappedDemand}`),
         demanda_referencia: String(part.demanda_referencia || ""),
@@ -11052,14 +11053,128 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.calculateOffer();
   }
 
+  _getBundleFamily(item) {
+    const name = String(item?.pieza_individual || item?.pieza || "").toLowerCase();
+    if (/\bmotor\s*(3\/4|completo)\b/.test(name)) return "motor";
+    if (/\bcabeza\s+de\s+(motor|cilindro)/.test(name)) return "motor_cabeza";
+    if (/conversi[oó]n.*est[aá]ndar|transmisi[oó]n\s*(est[aá]ndar|manual|completa)/.test(name)) return "transmision_conversion";
+    if (/clutch|volante\s*motriz|palanca.*chicote|bomba\s*de\s*clutch|pedales/.test(name)) return "transmision_subpart";
+    if (/asiento|sala\s+de\s+asientos/.test(name)) return "asientos";
+    if (/\bfaro\b/.test(name)) return "faros";
+    if (/\bcalavera\b/.test(name)) return "calaveras";
+    if (/\bespejo\b/.test(name)) return "espejos";
+    if (/amortiguador.*del/.test(name)) return "amortiguadores_del";
+    if (/amortiguador.*tras/.test(name)) return "amortiguadores_tras";
+    if (/horquilla/.test(name)) return "horquillas";
+    if (/mango|mangueta|maza/.test(name)) return "mangos";
+    if (/flecha|semieje|homocin/.test(name)) return "flechas";
+    if (/disco.*freno|c[aá]liper|caliper/.test(name)) return "frenos_del";
+    if (/tambor|plato.*freno/.test(name)) return "frenos_tras";
+    if (/visera/.test(name)) return "viseras";
+    if (/\brin\b|\brines\b/.test(name)) return "rines";
+    if (/\binyector/.test(name)) return "inyectores";
+    return null;
+  }
+
+  _getBundleDisplayName(family, fallbackName) {
+    const map = {
+      motor: "Motor 3/4 completo (sin accesorios)",
+      asientos: "Sala completa de asientos",
+      transmision_conversion: "Conversión a transmisión estándar",
+      faros: "Par de faros delanteros OEM",
+      calaveras: "Par de calaveras traseras OEM",
+      espejos: "Par de espejos laterales OEM",
+      amortiguadores_del: "Par de amortiguadores delanteros",
+      amortiguadores_tras: "Par de amortiguadores traseros",
+      horquillas: "Par de horquillas delanteras",
+      mangos: "Par de mangos / mazas delanteras",
+      flechas: "Par de flechas / semiejes delanteros",
+      frenos_del: "Par de discos / cálipers delanteros",
+      frenos_tras: "Par de tambores / frenos traseros",
+      viseras: "Par de viseras solares",
+      rines: "Juego de rines OEM",
+      inyectores: "Juego de inyectores OEM"
+    };
+    return map[family] || fallbackName;
+  }
+
+  _isMotorDamagedForHead() {
+    const fallasText = String(this.fallas || "").toLowerCase();
+    return /humo|desviel|biela|monoblock|bloque|junta.*cabeza|calent/.test(fallasText);
+  }
+
+  _isTransmissionDamaged() {
+    const fallasText = String(this.fallas || "").toLowerCase();
+    return /transmisi[oó]n.*no\s*sirve|caja.*no\s*sirve|caja.*da[ñn]|sin\s*reversa|patea.*caja|no\s*entran.*veloc/.test(fallasText);
+  }
+
+  getHiddenIndexesByBundles() {
+    const hidden = new Set();
+    const activeFamilies = new Map();
+
+    // Detectar qué familias tienen un elemento principal en modo "conjunto"
+    this.currentPiecesList.forEach((item, idx) => {
+      const fam = this._getBundleFamily(item);
+      if (!fam || fam === "motor_cabeza" || fam === "transmision_subpart") return;
+      if (item.modo_venta === "conjunto" && Number(item.precio_conjunto) > 0 && !this.damagedPieceIndexes.has(idx)) {
+        if (!activeFamilies.has(fam)) {
+          activeFamilies.set(fam, idx);
+        }
+      }
+    });
+
+    const motorMainIdx = this.currentPiecesList.findIndex(it => this._getBundleFamily(it) === "motor");
+    const motorIsHealthyAndNoHeadSplit = motorMainIdx >= 0 && !this.damagedPieceIndexes.has(motorMainIdx) && !this._isMotorDamagedForHead();
+
+    this.currentPiecesList.forEach((item, idx) => {
+      const fam = this._getBundleFamily(item);
+      if (!fam) return;
+
+      // Cabeza de motor: oculta si el motor 3/4 está en conjunto o si no hay falla de humo/desvielado
+      if (fam === "motor_cabeza") {
+        if (activeFamilies.has("motor") || (motorIsHealthyAndNoHeadSplit && this.currentPiecesList[motorMainIdx]?.modo_venta !== "individual")) {
+          hidden.add(idx);
+        }
+        return;
+      }
+
+      // Subpiezas de conversión: ocultas si la transmisión/conversión está en conjunto y no dañada
+      if (fam === "transmision_subpart") {
+        if (activeFamilies.has("transmision_conversion") && !this._isTransmissionDamaged()) {
+          hidden.add(idx);
+        }
+        return;
+      }
+
+      // Cualquier familia en Conjunto oculta sus hermanas (deja visible solo la principal)
+      if (activeFamilies.has(fam) && activeFamilies.get(fam) !== idx) {
+        hidden.add(idx);
+      }
+    });
+
+    return hidden;
+  }
+
   togglePieceSaleMode(idx, mode) {
     const item = this.currentPiecesList[idx];
     if (!item) return;
+    if (!item.pieza_individual) item.pieza_individual = item.pieza;
     const useBundle = mode === "conjunto" && Number(item.precio_conjunto) > 0;
+    const fam = this._getBundleFamily(item);
+
+    if (fam === "transmision_conversion" && useBundle && this._isTransmissionDamaged()) {
+      alert("⚠️ En las fallas se reportó daño en la transmisión; se mantiene el despiece individual por separado.");
+      return;
+    }
+
     item.modo_venta = useBundle ? "conjunto" : "individual";
     item.precio_mercado = useBundle
       ? Number(item.precio_conjunto)
       : (Number(item.precio_individual) > 0 ? Number(item.precio_individual) : item.precio_mercado);
+    item.pieza = useBundle
+      ? this._getBundleDisplayName(fam, item.pieza_individual)
+      : item.pieza_individual;
+
     this.renderChecklist();
     this.calculateOffer();
   }
@@ -11071,7 +11186,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const modo = item.modo_venta === "conjunto" ? "Conjunto" : "Individual";
     const precio = Number(item.precio_mercado || 0).toLocaleString();
     alert(
-      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este conjunto:\n${detalle || "No se especificaron componentes individuales en la respuesta OEM."}`
+      `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este conjunto:\n${detalle || "Incluye las piezas agrupadas de esta sección para el vehículo valuado."}`
     );
   }
 
@@ -11085,13 +11200,20 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
 
+    const seenFamilies = new Set();
     const bundleEntries = [];
     this.currentPiecesList.forEach((item, idx) => {
-      const hasBundle = Number(item.precio_conjunto) > 0 && Number(item.precio_conjunto) !== Number(item.precio_individual || item.precio_mercado);
-      const isConversion = /conversi[oó]n|transmisi[oó]n|motor\s*(3\/4|completo)|asientos|sala/i.test(item.pieza || "");
-      if (hasBundle || (Number(item.precio_conjunto) > 0 && isConversion)) {
-        bundleEntries.push({ item, idx });
+      const fam = this._getBundleFamily(item);
+      if (fam === "motor_cabeza" || fam === "transmision_subpart") return;
+      const pInd = Number(item.precio_individual || item.precio_mercado);
+      const pConj = Number(item.precio_conjunto || 0);
+      const hasBundle = pConj > 0 && (pConj !== pInd || Boolean(fam));
+      if (!hasBundle) return;
+      if (fam) {
+        if (seenFamilies.has(fam)) return;
+        seenFamilies.add(fam);
       }
+      bundleEntries.push({ item, idx, fam });
     });
 
     if (bundleEntries.length === 0) {
@@ -11105,15 +11227,16 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       countEl.textContent = `${bundleEntries.length} opciones (${activeBundles} en Conjunto)`;
     }
 
-    listEl.innerHTML = bundleEntries.map(({ item, idx }) => {
+    listEl.innerHTML = bundleEntries.map(({ item, idx, fam }) => {
       const isConj = item.modo_venta === "conjunto";
       const pInd = Number(item.precio_individual || item.precio_mercado).toLocaleString();
       const pConj = Number(item.precio_conjunto).toLocaleString();
-      const hasDetails = Boolean(String(item.detalle_conjunto || "").trim());
+      const hasDetails = Boolean(String(item.detalle_conjunto || "").trim()) || isConj;
+      const labelTitle = isConj ? item.pieza : (fam ? `${item.pieza_individual || item.pieza} / ${this._getBundleDisplayName(fam, item.pieza)}` : item.pieza);
       return `
         <div class="p-2.5 rounded-xl border ${isConj ? 'border-indigo-300 bg-indigo-50/70' : 'border-slate-200 bg-slate-50'} flex items-center justify-between gap-2">
           <div class="min-w-0 flex-1">
-            <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(item.pieza)}</div>
+            <div class="text-xs font-bold text-slate-900 truncate" title="${escapeHtml(labelTitle)}">${escapeHtml(labelTitle)}</div>
             <div class="text-[10px] text-slate-500">Ind: $${pInd} | Conj: $${pConj}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
@@ -11152,8 +11275,12 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     })[char]);
-    const totalCount = this.currentPiecesList.length;
-    const damagedCount = this.damagedPieceIndexes.size;
+    const hiddenByBundles = this.getHiddenIndexesByBundles();
+    const visibleItems = this.currentPiecesList
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ idx }) => !hiddenByBundles.has(idx));
+    const totalCount = visibleItems.length;
+    const damagedCount = visibleItems.filter(({ idx }) => this.damagedPieceIndexes.has(idx)).length;
     const healthyCount = Math.max(0, totalCount - damagedCount);
     let html = `
       <div class="mb-2 px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-700">
@@ -11164,7 +11291,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         </div>
       </div>
     `;
-    this.currentPiecesList.forEach((item, idx) => {
+    visibleItems.forEach(({ item, idx }) => {
       const isDamaged = this.damagedPieceIndexes.has(idx);
       const pieceName = escapeHtml(item.pieza);
       const safeHttpsUrl = value => {
@@ -11267,8 +11394,10 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     let valorDañado = 0;
     let valorRescatable = 0;
     let valorAltaYMedia = 0;
+    const hiddenByBundles = this.getHiddenIndexesByBundles();
 
     this.currentPiecesList.forEach((item, idx) => {
+      if (hiddenByBundles.has(idx)) return;
       const isDamaged = this.damagedPieceIndexes.has(idx);
       valorTeoricoSano += item.precio_mercado;
 
@@ -11529,7 +11658,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
 
     // 3. Distribución equitativa y ponderada del COSTO por pieza
     const inversionTotal = costoCompra + (this.gruaCost || 0);
-    const piezasSanas = this.currentPiecesList.filter((_, idx) => !this.damagedPieceIndexes.has(idx));
+    const hiddenByBundles = this.getHiddenIndexesByBundles();
+    const piezasSanas = this.currentPiecesList.filter((_, idx) => !hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx));
     const totalSanas = piezasSanas.length || 1;
     const totalValorRescatable = piezasSanas.reduce((sum, item) => sum + (Number(item.precio_mercado) || 0), 0) || 1;
     const baseAltaMedia = this.lastAltaMediaRescatable || 1;
@@ -11537,7 +11667,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
 
     let piezasAgregadasCount = 0;
     this.currentPiecesList.forEach((item, idx) => {
-      if (!this.damagedPieceIndexes.has(idx)) {
+      if (!hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx)) {
         const precioBase = Math.round(item.precio_mercado);
 
         let precioMinimo = 0;
