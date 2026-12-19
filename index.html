@@ -1963,20 +1963,6 @@
         </div>
       </div>
 
-      <!-- Mecanismo de selección de Conjuntos y Conversiones (entre Cargar piezas y Despiece) -->
-      <div id="valuator-bundles-panel" class="hidden bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="text-sm font-black text-slate-900 flex items-center gap-1.5">
-              <span>🧩</span> Configurador de Conjuntos y Conversiones
-            </h3>
-            <p class="text-[11px] text-slate-500">Elige qué piezas vendes como conjunto (ej. motor 3/4, conversión a estándar, sala de asientos) y cuáles de forma individual.</p>
-          </div>
-          <span id="valuator-bundles-count" class="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-200"></span>
-        </div>
-        <div id="valuator-bundles-list" class="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1"></div>
-      </div>
-
       <!-- Checklist Táctil de Despiece + Calculador 3:1 de Oferta -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
@@ -9753,7 +9739,14 @@ Cada fila requiere demanda A/M/B, p_ind > 0, URL HTTPS válida (directa o índic
       const totalParts = candidate.parts.length;
       const damagedCount = this.damagedPieceIndexes.size;
       const healthyCount = Math.max(0, totalParts - damagedCount);
-      diagnosis.textContent = `Despiece importado: ${totalParts} piezas totales (${healthyCount} sanas, ${damagedCount} marcadas con daño).`;
+      let banner = document.getElementById("valuator-despiece-import-banner");
+      if (!banner) {
+        banner = document.createElement("div");
+        banner.id = "valuator-despiece-import-banner";
+        banner.className = "mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900";
+        diagnosis.prepend(banner);
+      }
+      banner.textContent = `Despiece importado: ${totalParts} piezas totales (${healthyCount} sanas, ${damagedCount} marcadas con daño).`;
       diagnosis.classList.remove("hidden");
     }
     document.getElementById("valuator-despiece-status").textContent = "Despiece cargado. La oferta usa las piezas sanas de demanda Alta y Media; revisa daños y referencias antes de cerrar el trato.";
@@ -11419,6 +11412,11 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
 
     const motorMainIdx = this.currentPiecesList.findIndex(it => this._getBundleFamily(it) === "motor");
     const motorIsHealthyAndNoHeadSplit = motorMainIdx >= 0 && !this.damagedPieceIndexes.has(motorMainIdx) && !this._isMotorDamagedForHead();
+    const hasStandaloneTransmision = this.currentPiecesList.some(it => {
+      const fam = this._getBundleFamily(it);
+      const rawName = String(it.pieza_individual || it.pieza || "");
+      return fam === "transmision_conversion" && !/\bconversi[oó]n\b/i.test(rawName);
+    });
 
     this.currentPiecesList.forEach((item, idx) => {
       const fam = this._getBundleFamily(item);
@@ -11438,6 +11436,15 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
           hidden.add(idx);
         }
         return;
+      }
+
+      // Si la transmisión está en modo individual, ocultar cualquier ítem separado de "Conversión..."
+      if (fam === "transmision_conversion" && !activeFamilies.has("transmision_conversion") && hasStandaloneTransmision) {
+        const rawName = String(item.pieza_individual || item.pieza || "");
+        if (/\bconversi[oó]n\b/i.test(rawName)) {
+          hidden.add(idx);
+          return;
+        }
       }
 
       // Cualquier familia en Conjunto oculta sus hermanas (deja visible solo la principal)
@@ -11465,9 +11472,15 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     item.precio_mercado = useBundle
       ? Number(item.precio_conjunto)
       : (Number(item.precio_individual) > 0 ? Number(item.precio_individual) : item.precio_mercado);
-    item.pieza = useBundle
-      ? this._getBundleDisplayName(fam, item.pieza_individual)
-      : item.pieza_individual;
+    if (useBundle) {
+      item.pieza = fam
+        ? this._getBundleDisplayName(fam, item.pieza_individual)
+        : (item.pieza_conjunto || `Conjunto: ${item.pieza_individual}`);
+    } else {
+      item.pieza = fam === "transmision_conversion" && /\bconversi[oó]n\b/i.test(item.pieza_individual)
+        ? "Transmisión estándar (individual)"
+        : item.pieza_individual;
+    }
 
     this.renderChecklist();
     this.calculateOffer();
@@ -11476,79 +11489,24 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
   showBundleDetails(idx) {
     const item = this.currentPiecesList[idx];
     if (!item) return;
-    const detalle = String(item.detalle_conjunto || "").trim();
+    const fam = this._getBundleFamily(item);
+    let detalle = String(item.detalle_conjunto || "").trim();
+    if (!detalle && fam) {
+      const siblings = this.currentPiecesList
+        .filter((other, oIdx) => oIdx !== idx && (
+          this._getBundleFamily(other) === fam ||
+          (fam === "motor" && this._getBundleFamily(other) === "motor_cabeza") ||
+          (fam === "transmision_conversion" && this._getBundleFamily(other) === "transmision_subpart")
+        ))
+        .map(other => other.pieza_individual || other.pieza)
+        .filter(Boolean);
+      if (siblings.length > 0) detalle = siblings.join(", ");
+    }
     const modo = item.modo_venta === "conjunto" ? "Conjunto" : "Individual";
     const precio = Number(item.precio_mercado || 0).toLocaleString();
     alert(
       `📦 ${item.pieza}\nModo actual: ${modo} ($${precio} MXN)\n\nComponentes incluidos en este conjunto:\n${detalle || "Incluye las piezas agrupadas de esta sección para el vehículo valuado."}`
     );
-  }
-
-  renderBundlesPanel() {
-    const panel = document.getElementById("valuator-bundles-panel");
-    const listEl = document.getElementById("valuator-bundles-list");
-    const countEl = document.getElementById("valuator-bundles-count");
-    if (!panel || !listEl) return;
-
-    const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
-
-    const seenFamilies = new Set();
-    const bundleEntries = [];
-    this.currentPiecesList.forEach((item, idx) => {
-      const fam = this._getBundleFamily(item);
-      if (fam === "motor_cabeza" || fam === "transmision_subpart") return;
-      const pInd = Number(item.precio_individual || item.precio_mercado);
-      const pConj = Number(item.precio_conjunto || 0);
-      const hasBundle = pConj > 0 && (pConj !== pInd || Boolean(fam));
-      if (!hasBundle) return;
-      if (fam) {
-        if (seenFamilies.has(fam)) return;
-        seenFamilies.add(fam);
-      }
-      bundleEntries.push({ item, idx, fam });
-    });
-
-    if (bundleEntries.length === 0) {
-      panel.classList.add("hidden");
-      listEl.innerHTML = "";
-      return;
-    }
-
-    if (countEl) {
-      const activeBundles = bundleEntries.filter(e => e.item.modo_venta === "conjunto").length;
-      countEl.textContent = `${bundleEntries.length} opciones (${activeBundles} en Conjunto)`;
-    }
-
-    listEl.innerHTML = bundleEntries.map(({ item, idx, fam }) => {
-      const isConj = item.modo_venta === "conjunto";
-      const pInd = Number(item.precio_individual || item.precio_mercado).toLocaleString();
-      const pConj = Number(item.precio_conjunto).toLocaleString();
-      const hasDetails = Boolean(String(item.detalle_conjunto || "").trim()) || isConj;
-      const labelTitle = isConj ? item.pieza : (fam ? `${item.pieza_individual || item.pieza} / ${this._getBundleDisplayName(fam, item.pieza)}` : item.pieza);
-      return `
-        <div class="p-2.5 rounded-xl border ${isConj ? 'border-indigo-300 bg-indigo-50/70' : 'border-slate-200 bg-slate-50'} flex items-center justify-between gap-2">
-          <div class="min-w-0 flex-1">
-            <div class="text-xs font-bold text-slate-900 truncate" title="${escapeHtml(labelTitle)}">${escapeHtml(labelTitle)}</div>
-            <div class="text-[10px] text-slate-500">Ind: $${pInd} | Conj: $${pConj}</div>
-          </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, 'individual')"
-              class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${!isConj ? 'bg-slate-800 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
-              Individual
-            </button>
-            <button type="button" onclick="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, 'conjunto')"
-              class="px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${isConj ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-300 text-slate-700'}">
-              Conjunto
-            </button>
-            ${hasDetails ? `<button type="button" onclick="window.vehicleValuatorManager.showBundleDetails(${idx})" class="px-2 py-1 rounded-lg text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer">Detalles</button>` : ""}
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    panel.classList.remove("hidden");
   }
 
   // --- RENDERIZADO DEL CHECKLIST CON DEMANDA Y BÚSQUEDAS DIGITALES ---
@@ -11557,7 +11515,6 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     if (!container) return;
 
     if (!this.currentPiecesList || this.currentPiecesList.length === 0) {
-      this.renderBundlesPanel();
       container.innerHTML = `
         <div class="p-6 text-center text-slate-400 text-xs">
           Usa "Despiece Técnico OEM" para preparar una búsqueda manual en Gemini e importar las piezas verificadas.
@@ -11603,7 +11560,10 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         </label>
       `).join("");
 
-      const hasBundleOption = Number(item.precio_conjunto) > 0 && Number(item.precio_conjunto) !== Number(item.precio_individual || item.precio_mercado);
+      const fam = this._getBundleFamily(item);
+      const pIndVal = Number(item.precio_individual || item.precio_mercado);
+      const pConjVal = Number(item.precio_conjunto || 0);
+      const hasBundleOption = pConjVal > 0 && (pConjVal !== pIndVal || Boolean(fam));
       const saleMode = item.modo_venta === "conjunto" && hasBundleOption ? "conjunto" : "individual";
       const saleModeSelect = hasBundleOption ? `
         <select
@@ -11612,8 +11572,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
           onchange="window.vehicleValuatorManager.togglePieceSaleMode(${idx}, this.value)"
           class="text-[10px] px-2 py-1 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 font-bold cursor-pointer"
         >
-          <option value="individual" ${saleMode === "individual" ? "selected" : ""}>Individual ($${Number(item.precio_individual || item.precio_mercado).toLocaleString()})</option>
-          <option value="conjunto" ${saleMode === "conjunto" ? "selected" : ""}>Conjunto ($${Number(item.precio_conjunto).toLocaleString()})</option>
+          <option value="individual" ${saleMode === "individual" ? "selected" : ""}>Individual ($${pIndVal.toLocaleString()})</option>
+          <option value="conjunto" ${saleMode === "conjunto" ? "selected" : ""}>Conjunto ($${pConjVal.toLocaleString()})</option>
         </select>
       ` : "";
 
@@ -11672,14 +11632,13 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               $${item.precio_mercado.toLocaleString()}
             </span>
             <span class="text-[10px] text-slate-400 block">${saleMode === "conjunto" ? "Conjunto" : "Ref. digital"}</span>
-            ${saleMode === "conjunto" && String(item.detalle_conjunto || "").trim() ? `<button type="button" onclick="event.stopPropagation(); window.vehicleValuatorManager.showBundleDetails(${idx})" class="mt-1 px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold cursor-pointer">Detalles</button>` : ""}
+            ${saleMode === "conjunto" ? `<button type="button" onclick="event.stopPropagation(); window.vehicleValuatorManager.showBundleDetails(${idx})" class="mt-1 px-2 py-0.5 rounded bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-[10px] font-bold cursor-pointer">Detalles</button>` : ""}
           </div>
         </div>
       `;
     });
 
     container.innerHTML = html;
-    this.renderBundlesPanel();
   }
 
   // --- CÁLCULO DE LA REGLA SAGRADA 3 A 1 SOBRE EL COSTO EN DEMANDA ALTA Y MEDIA ---
