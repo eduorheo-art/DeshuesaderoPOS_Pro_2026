@@ -750,7 +750,7 @@
         <div class="vehicle-reference">
           <div id="sales-vehicle-reference-frame"
                onclick="window.salesManager.openVehicleGalleryModal()"
-               class="vehicle-reference-frame cursor-pointer group relative hover:ring-2 hover:ring-amber-500 transition-all duration-200"
+               class="hidden vehicle-reference-frame cursor-pointer group relative hover:ring-2 hover:ring-amber-500 transition-all duration-200"
                title="Haz clic para abrir la galería completa del vehículo a pantalla completa"
                role="button"
                tabindex="0"
@@ -6084,6 +6084,11 @@ class SalesManager {
       return;
     }
 
+    const vehicleMainPhotos = new Set(
+      (window.yonkeDB?.getVehicles?.() || [])
+        .map(v => String(v.foto_principal || "").trim())
+        .filter(Boolean)
+    );
     parts.forEach(part => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -6094,9 +6099,10 @@ class SalesManager {
         this.openProductDetail(part.id);
       });
 
-      const photo = Array.isArray(part.fotos) ? part.fotos.find(value =>
-        /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(String(value || ""))
-      ) : null;
+      const photo = Array.isArray(part.fotos) ? part.fotos.find(value => {
+        const clean = String(value || "").trim();
+        return /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(clean) && !vehicleMainPhotos.has(clean);
+      }) : null;
       if (photo) {
         const image = document.createElement("img");
         image.alt = "";
@@ -12113,7 +12119,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
               : "",
             item.observacion_dano || ""
           ].filter(Boolean).join(" "),
-          fotos: mainPhoto ? [mainPhoto] : [],
+          fotos: [],
           ubicacion_patio: `En carrocería ${model}`
         });
         if (newPart?._cloudSave) {
@@ -16455,14 +16461,20 @@ class AppManager {
       container.append(empty);
       return;
     }
+    const vehicleMainPhotos = new Set(
+      (window.yonkeDB?.getVehicles?.() || [])
+        .map(v => String(v.foto_principal || "").trim())
+        .filter(Boolean)
+    );
     parts.forEach(part => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "sales-piece-card";
       button.setAttribute("aria-label", `Ver pieza ${part.pieza || "sin nombre"}`);
-      const photo = Array.isArray(part.fotos) ? part.fotos.find(value =>
-        /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(String(value || ""))
-      ) : null;
+      const photo = Array.isArray(part.fotos) ? part.fotos.find(value => {
+        const clean = String(value || "").trim();
+        return /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(clean) && !vehicleMainPhotos.has(clean);
+      }) : null;
       if (photo) {
         const image = document.createElement("img");
         image.alt = "";
@@ -16499,6 +16511,7 @@ class AppManager {
   }
 
   async loadSalesVehicleReference(selectedVehicle) {
+    const frame = document.getElementById("sales-vehicle-reference-frame");
     const image = document.getElementById("sales-vehicle-reference-image");
     const placeholder = document.getElementById("sales-vehicle-placeholder");
     const heading = document.getElementById("sales-vehicle-heading");
@@ -16506,17 +16519,18 @@ class AppManager {
     const source = document.getElementById("sales-vehicle-image-source");
     if (!image || !placeholder || !heading || !caption || !source) return;
 
-    const firstVehicle = window.yonkeDB?.getVehicles()?.[0];
-    const vehicleName = selectedVehicle || [firstVehicle?.year, firstVehicle?.modelo].filter(Boolean).join(" ");
-    heading.textContent = selectedVehicle || "Todos los Vehículos";
-    caption.textContent = selectedVehicle ? "Piezas disponibles de este vehículo" : "Vehículos con piezas registradas en inventario";
+    const vehicleName = String(selectedVehicle || "").trim();
+    heading.textContent = vehicleName || "Todos los Vehículos";
+    caption.textContent = vehicleName ? "Piezas disponibles de este vehículo" : "Vehículos con piezas registradas en inventario";
     if (!vehicleName) {
+      if (frame) frame.classList.add("hidden");
       image.removeAttribute("src");
       image.style.display = "none";
       placeholder.style.display = "block";
       source.classList.add("hidden");
       return;
     }
+    if (frame) frame.classList.remove("hidden");
 
     // 1. Priorizar foto asignada al vehículo o a sus refacciones en patio
     const norm = str => String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
