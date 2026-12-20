@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -2145,7 +2145,7 @@
             id="ai-variants-updater-btn"
             onclick="window.aiPriceUpdaterManager.openVariantsModal()"
             class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Consultar variantes técnicas OEM; función temporalmente desactivada"
+            title="Generar prompt para Gemini y actualizar variantes técnicas del vehículo activo"
           >
             <span>🔍</span>
             <span>Consultar variantes</span>
@@ -2350,12 +2350,12 @@
         <button type="button" onclick="window.aiPriceUpdaterManager.startUpdateMode('compatibility')" class="non-ai-action rounded-xl border-2 border-emerald-200 bg-emerald-50 p-5 text-left hover:border-emerald-500 hover:bg-emerald-100 transition">
           <span class="text-2xl">🔗</span>
           <strong class="mt-2 block text-base text-slate-900">Compatibilidad OEM</strong>
-          <span class="mt-1 block text-xs text-slate-600">Busca pieza, marca, modelo y año en catálogos permitidos, sin IA.</span>
+          <span class="mt-1 block text-xs text-slate-600">Genera un único prompt para Gemini con la lista de piezas del vehículo y actualiza compatibilidad.</span>
         </button>
         <button type="button" onclick="window.aiPriceUpdaterManager.startUpdateMode('price')" class="non-ai-action rounded-xl border-2 border-indigo-200 bg-indigo-50 p-5 text-left hover:border-indigo-500 hover:bg-indigo-100 transition">
           <span class="text-2xl">💲</span>
-          <strong class="mt-2 block text-base text-slate-900">Precio de mercado</strong>
-          <span class="mt-1 block text-xs text-slate-600">Consulta publicaciones usadas; demanda, frecuencia y regla 3:1 se calculan localmente.</span>
+          <strong class="mt-2 block text-base text-slate-900">Precio de mercado y demanda</strong>
+          <span class="mt-1 block text-xs text-slate-600">Genera un único prompt para Gemini con la lista del vehículo; la regla 3:1 para mínimo se calcula local.</span>
         </button>
       </div>
       <footer class="border-t border-slate-200 px-5 py-3 text-xs text-slate-500">Seleccionar una operación no modifica el inventario.</footer>
@@ -2391,87 +2391,52 @@
       <!-- Contenido Principal: Alerta y Tabla de Modificaciones -->
       <div id="ai-price-content" class="hidden flex-1 overflow-y-auto p-5 space-y-4">
         
-        <!-- Alerta Informativa Previa a las Modificaciones -->
-        <div class="p-3.5 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-3 shadow-xs">
-          <span class="text-xl flex-shrink-0 mt-0.5">⚠️</span>
-          <div class="space-y-1">
-            <span class="font-black text-amber-900 text-sm block">Revisión Previa Obligatoria de Modificaciones (Compatibilidad y Precios)</span>
-            <p class="text-[11px] leading-relaxed text-amber-900/90">
-              Ningún cambio se guardará hasta que completes la consulta y apruebes las piezas seleccionadas.
-            </p>
-            <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px] font-bold">
-              <span id="ai-price-item-count" class="text-indigo-800 bg-indigo-100/80 px-2 py-0.5 rounded">0 piezas</span>
-              <button 
-                type="button" 
-                onclick="window.aiPriceUpdaterManager.toggleAll(true)"
-                class="non-ai-action text-indigo-600 hover:underline font-bold cursor-pointer"
-              >
-                Marcar todas
-              </button>
-              <span class="text-slate-300">|</span>
-              <button 
-                type="button" 
-                onclick="window.aiPriceUpdaterManager.toggleAll(false)"
-                class="non-ai-action text-indigo-600 hover:underline font-bold cursor-pointer"
-              >
-                Desmarcar todas
-              </button>
-              <span class="text-slate-300">|</span>
-              <button 
-                type="button"
-                id="ai-price-recheck-web-btn"
-                onclick="window.aiPriceUpdaterManager.runSelectedUpdate()"
-                class="non-ai-action px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
-                title="Consultar nuevamente precios publicados en Mercado Libre México (ignora la caché)"
-              >
-                <span>🔄</span>
-                <span id="ai-price-recheck-web-label">Consultar seleccionadas</span>
-              </button>
-              <button 
-                type="button"
-                id="ai-price-fetch-variants-btn"
-                onclick="window.aiPriceUpdaterManager.fetchVariantsForSelected()"
-                class="hidden px-3 py-1 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg shadow-sm transition flex items-center gap-1 cursor-pointer"
-                style="display:none"
-                title="Etapa 2: Consultar con IA únicamente las variantes técnicas para las piezas marcadas (guarda exclusivamente en Observación/Falla)"
-              >
-                <span>🔍</span>
-                <span>Consultar variantes</span>
-              </button>
-              <label class="hidden" style="display:none" title="Consulta de variantes con IA desactivada durante el punto 1">
-                <input type="checkbox" id="ai-price-variants-web-chk" class="w-3.5 h-3.5 text-purple-600 rounded border-slate-400 cursor-pointer" />
-                <span>Búsqueda web</span>
-              </label>
-              <label class="hidden" style="display:none" title="Consulta de variantes con IA desactivada durante el punto 1">
-                <input type="checkbox" id="ai-price-force-variants-chk" class="w-3.5 h-3.5 text-purple-600 rounded border-slate-400 cursor-pointer" />
-                <span>Forzar nueva consulta</span>
-              </label>
+        <div class="p-3.5 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-950 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span id="inv-gemini-title" class="font-black text-indigo-900 text-sm block">Consulta por Vehículo con Gemini</span>
+              <span id="ai-price-item-count" class="text-[11px] font-bold text-indigo-700">0 piezas del vehículo</span>
             </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="window.aiPriceUpdaterManager.copyManualPrompt()" class="non-ai-action px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg cursor-pointer">
+                Copiar prompt
+              </button>
+              <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg">
+                Abrir Gemini
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <label for="inv-gemini-prompt" class="block text-[11px] font-bold text-slate-700 mb-1">1. Prompt generado con la lista del vehículo (sin buscar VIN/despiece)</label>
+            <textarea id="inv-gemini-prompt" rows="4" readonly class="w-full p-2.5 text-[11px] font-mono bg-white border border-slate-300 rounded-xl text-slate-800"></textarea>
+          </div>
+
+          <div>
+            <label for="inv-gemini-response" class="block text-[11px] font-bold text-slate-700 mb-1">2. Pega aquí la respuesta JSON de Gemini o importa un archivo (.json / .txt)</label>
+            <textarea id="inv-gemini-response" rows="4" placeholder='{"mode":"...","vehicle":"...","parts":[...]}' class="w-full p-2.5 text-[11px] font-mono bg-white border border-slate-300 rounded-xl text-slate-800"></textarea>
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <input type="file" id="inv-gemini-file" accept=".json,.txt,application/json,text/plain" onchange="window.aiPriceUpdaterManager.loadManualResponseFile(event)" class="text-[11px] text-slate-600" />
+              <button type="button" onclick="window.aiPriceUpdaterManager.validateManualGeminiResponse()" class="non-ai-action px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl cursor-pointer">
+                Validar respuesta y previsualizar
+              </button>
+            </div>
+            <p id="inv-gemini-status" class="mt-1.5 text-[11px] font-semibold text-slate-600"></p>
           </div>
         </div>
 
-        <!-- Tabla con Checkboxes y Comparativa -->
+        <!-- Tabla Comparativa de Previsualización (sin selección fila por fila) -->
         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-          <div class="overflow-x-auto max-h-[420px]">
+          <div class="overflow-x-auto max-h-[320px]">
             <table class="w-full text-left">
               <thead class="bg-slate-100 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase">
                 <tr>
-                  <th class="py-2.5 px-3 text-center w-10">
-                    <input 
-                      type="checkbox" 
-                      id="ai-price-select-all-chk" 
-                      checked 
-                      onchange="window.aiPriceUpdaterManager.toggleAll(this.checked)"
-                      class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
-                      title="Marcar o desmarcar todas"
-                    />
-                  </th>
                   <th class="py-2.5 px-3">Pieza & Vehículo</th>
-                  <th data-update-mode-column="compatibility" class="py-2.5 px-3">Compatibilidad OEM (sin IA)</th>
-                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Base (Actual ➔ Mediana de mercado)</th>
-                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Mínimo (Actual ➔ Sugerido)</th>
-                  <th data-update-mode-column="compatibility" class="py-2.5 px-3">Observación / Variante Técnica</th>
-                  <th data-update-mode-column="price" class="py-2.5 px-3">Mercado Libre México (usados)</th>
+                  <th data-update-mode-column="compatibility" class="py-2.5 px-3">Compatibilidad OEM</th>
+                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Base (Actual ➔ Nuevo)</th>
+                  <th data-update-mode-column="price" class="py-2.5 px-3">Precio Mínimo 3:1 (Actual ➔ Sugerido)</th>
+                  <th data-update-mode-column="variants" class="py-2.5 px-3">Variante Técnica (Observación)</th>
+                  <th class="py-2.5 px-3">Fuente</th>
                 </tr>
               </thead>
               <tbody id="ai-price-proposals-tbody" class="divide-y divide-slate-100 bg-white">
@@ -2483,52 +2448,28 @@
 
       </div>
 
-      <!-- Pie con los 4 Botones de Acción Solicitados -->
+      <!-- Pie con Acciones Globales para el Vehículo -->
       <div id="ai-price-actions" class="hidden px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div class="text-[11px] text-slate-500 font-medium">
-          Selecciona con las casillas qué piezas deseas modificar o declinar.
+          Se aplicará a todas las piezas coincidentes del vehículo tras validar el JSON.
         </div>
         
-        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
-          <!-- Guardar todos los resultados de esta operación -->
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
           <button 
             type="button" 
-            onclick="window.aiPriceUpdaterManager.acceptAll()"
-            class="non-ai-action hidden px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs rounded-xl shadow-md transition items-center justify-center gap-1.5 cursor-pointer"
-            title="Aplica todos los resultados obtenidos para la operación elegida"
+            id="inv-gemini-apply-btn"
+            onclick="window.aiPriceUpdaterManager.applyManualGeminiUpdates()"
+            disabled
+            class="non-ai-action px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>✅</span>
-            <span>Aceptar Todos</span>
+            <span>Aplicar al inventario del vehículo</span>
           </button>
 
-          <!-- 2. Aceptar solo cambios específicos marcados -->
-          <button 
-            type="button" 
-            onclick="window.aiPriceUpdaterManager.acceptSelected()"
-            class="non-ai-action px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
-            title="Aplica únicamente las piezas que tienen casilla marcada"
-          >
-            <span>☑️</span>
-            <span>Guardar marcados</span>
-          </button>
-
-          <!-- 3. Declinar cambios específicos marcados (mantener el resto) -->
-          <button 
-            type="button" 
-            onclick="window.aiPriceUpdaterManager.declineSelected()"
-            class="non-ai-action hidden px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-md transition items-center justify-center gap-1.5 cursor-pointer"
-            title="Descarta las piezas marcadas y aplica el cambio a las no marcadas"
-          >
-            <span>🚫</span>
-            <span>Declinar Marcados</span>
-          </button>
-
-          <!-- 4. Declinar todos los cambios -->
           <button 
             type="button" 
             onclick="window.aiPriceUpdaterManager.declineAll()"
-            class="non-ai-action px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
-            title="Cancela sin realizar ninguna modificación"
+            class="non-ai-action px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>❌</span>
             <span>Cancelar</span>
@@ -2638,6 +2579,19 @@
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-slate-700 mb-1">Observación / Falla</label>
             <textarea id="edit-field-observacion" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+          </div>
+          <div class="sm:col-span-2 p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700">Fotografías de la Pieza <span id="edit-field-photos-count" class="text-[11px] font-semibold text-slate-500">(0)</span></span>
+              <button
+                type="button"
+                onclick="window.appManager.openEditPartPhotoModal()"
+                class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl border border-dashed border-slate-500 flex items-center gap-1.5 cursor-pointer transition"
+              >
+                📷 + Agregar Fotos
+              </button>
+            </div>
+            <div id="edit-field-photos-preview" class="flex flex-wrap gap-2"></div>
           </div>
         </div>
         <div class="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
@@ -6341,18 +6295,7 @@ class SalesManager {
       mainImgEl.src = "";
       mainImgEl.classList.add("hidden");
       document.getElementById("ml-no-photo-placeholder")?.classList.remove("hidden");
-      thumbContainer.innerHTML = `
-        <button 
-          type="button"
-          data-add-photo-part="${escapeHtml(part.id)}"
-          class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl border border-dashed border-slate-300 flex items-center gap-1.5"
-        >
-          📷 + Agregar Fotos
-        </button>
-      `;
-      thumbContainer.querySelector("[data-add-photo-part]")?.addEventListener("click", event => {
-        window.imagesManager.openCameraModal(event.currentTarget.dataset.addPhotoPart);
-      });
+      thumbContainer.innerHTML = `<span class="text-[11px] text-slate-400">Sin fotografías cargadas. Agrega fotos desde "Editar Datos" en Inventario.</span>`;
       if (photoCounterEl) photoCounterEl.textContent = "Sin fotos";
       return;
     }
@@ -12353,7 +12296,10 @@ class ImagesManager {
     const part = window.yonkeDB.getPartById(this.currentPartId);
     if (!part) return;
 
-    const updatedFotos = Array.isArray(part.fotos) ? [...part.fotos] : [];
+    const baseFotos = window.salesManager && typeof window.salesManager._getOwnPartPhotos === "function"
+      ? window.salesManager._getOwnPartPhotos(part)
+      : (Array.isArray(part.fotos) ? part.fotos : []);
+    const updatedFotos = [...baseFotos];
     let addedCount = 0;
 
     for (let i = 0; i < files.length; i++) {
@@ -12385,6 +12331,9 @@ class ImagesManager {
     }
     if (window.appManager?.renderInventoryTable) {
       window.appManager.renderInventoryTable();
+    }
+    if (window.appManager?.refreshEditModalPhotos) {
+      window.appManager.refreshEditModalPhotos(targetPart);
     }
 
     if (updatedPart?._cloudSave) {
@@ -12418,6 +12367,9 @@ class ImagesManager {
     }
     if (window.appManager?.renderInventoryTable) {
       window.appManager.renderInventoryTable();
+    }
+    if (window.appManager?.refreshEditModalPhotos) {
+      window.appManager.refreshEditModalPhotos(targetPart);
     }
 
     if (updatedPart?._cloudSave) {
@@ -14340,36 +14292,93 @@ class AIPriceUpdaterManager {
     document.getElementById("inventory-update-options-modal")?.classList.add("hidden");
   }
 
+  _getActiveVehicleInventoryParts() {
+    const vehicle = String(window.appManager?.inventoryVehicle || "").trim();
+    const brand = String(window.appManager?.inventoryBrand || "").trim();
+    let parts = window.yonkeDB ? window.yonkeDB.getParts() : [];
+    const activeBiz = window.appManager?.inventoryYardBusiness;
+    if (activeBiz && activeBiz !== "TODOS") {
+      parts = parts.filter(p => (p.negocio || "FaceCar") === activeBiz);
+    }
+    if (vehicle) {
+      const target = vehicle.toLowerCase();
+      parts = parts.filter(p => String(p.vehiculo_origen || "").trim().toLowerCase() === target);
+    } else if (brand) {
+      const targetBrand = brand.toLowerCase();
+      parts = parts.filter(p => String(p.vehiculo_origen || "").toLowerCase().includes(targetBrand));
+    }
+    return { vehicle: vehicle || brand || "Vehículo seleccionado", parts };
+  }
+
   async startUpdateMode(mode) {
-    if (mode !== "compatibility" && mode !== "price") return;
+    if (!["compatibility", "price", "variants"].includes(mode)) return;
     this.updateMode = mode;
     this.closeUpdateOptions();
+
+    const { vehicle, parts } = this._getActiveVehicleInventoryParts();
+    if (!parts.length) {
+      alert("⚠️ Selecciona un vehículo con piezas registradas en Inventario antes de iniciar la consulta.");
+      return;
+    }
+
+    this.activeVehicleName = vehicle;
+    this.activeVehicleParts = parts;
+    this.manualValidatedUpdates = [];
+
     const modal = document.getElementById("ai-price-update-modal");
+    const loading = document.getElementById("ai-price-loading");
+    const content = document.getElementById("ai-price-content");
+    const actions = document.getElementById("ai-price-actions");
+    const promptEl = document.getElementById("inv-gemini-prompt");
+    const responseEl = document.getElementById("inv-gemini-response");
+    const statusEl = document.getElementById("inv-gemini-status");
+    const applyBtn = document.getElementById("inv-gemini-apply-btn");
+    const tbody = document.getElementById("ai-price-proposals-tbody");
+
     if (!modal) return;
     modal.classList.remove("hidden");
+    loading?.classList.add("hidden");
+    content?.classList.remove("hidden");
+    actions?.classList.remove("hidden");
+
+    if (promptEl) promptEl.value = this.buildInventoryGeminiPrompt(mode, vehicle, parts);
+    if (responseEl) responseEl.value = "";
+    if (statusEl) statusEl.textContent = "Copia el prompt, consúltalo en Gemini y pega/importa aquí la respuesta JSON.";
+    if (applyBtn) applyBtn.disabled = true;
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">Valida el JSON de Gemini para previsualizar los cambios de ${parts.length} pieza(s).</td></tr>`;
+    }
+
     this.updateModeUI();
-    await this.runAnalysis({ skipRemotePriceLookup: true });
   }
 
   updateModeUI() {
-    const compatibilityMode = this.updateMode === "compatibility";
+    const mode = this.updateMode || "price";
     const subtitle = document.getElementById("inventory-update-modal-subtitle");
-    const queryButton = document.getElementById("ai-price-recheck-web-btn");
-    const queryLabel = document.getElementById("ai-price-recheck-web-label");
-    if (subtitle) {
-      subtitle.textContent = compatibilityMode
-        ? "Compatibilidad OEM por pieza, vehículo y año; búsqueda sin IA."
-        : "Precio usado de mercado; demanda, frecuencia estimada y regla 3:1 locales.";
-    }
-    if (queryButton) queryButton.title = compatibilityMode
-      ? "Buscar compatibilidad OEM solo para las piezas marcadas"
-      : "Consultar precios de Mercado Libre solo para las piezas marcadas";
-    if (queryLabel) queryLabel.textContent = compatibilityMode
-      ? "Buscar OEM seleccionadas"
-      : "Consultar precios seleccionados";
+    const titleEl = document.getElementById("inv-gemini-title");
+    const countEl = document.getElementById("ai-price-item-count");
+    const total = (this.activeVehicleParts || []).length;
+
+    const labels = {
+      compatibility: {
+        sub: "Compatibilidad OEM por vehículo (prompt único para Gemini)",
+        title: "Compatibilidad OEM con otros vehículos",
+      },
+      price: {
+        sub: "Precios actualizados y demanda (cálculo local 3:1 para mínimo)",
+        title: "Actualización de Precios y Demanda",
+      },
+      variants: {
+        sub: "Variantes técnicas OEM guardadas exclusivamente en Observación / Falla",
+        title: "Consultar Variantes Técnicas con Gemini",
+      }
+    }[mode] || { sub: "", title: "Consulta por Vehículo con Gemini" };
+
+    if (subtitle) subtitle.textContent = labels.sub;
+    if (titleEl) titleEl.textContent = `${labels.title} — ${this.activeVehicleName || ""}`;
+    if (countEl) countEl.textContent = `${total} pieza(s) en inventario para este vehículo`;
 
     this.applyUpdateModeColumns();
-    this.renderProposals();
   }
 
   applyUpdateModeColumns() {
@@ -14380,18 +14389,181 @@ class AIPriceUpdaterManager {
   }
 
   openVariantsModal() {
-    const modal = document.getElementById("ai-price-update-modal");
-    if (!modal) return;
-    modal.classList.remove("hidden");
-    this.runAnalysis({ skipRemotePriceLookup: true }).then(() => {
-      // Enfocar hacia el botón de consulta de variantes
-      const btn = document.getElementById("ai-price-fetch-variants-btn");
-      if (btn) {
-        btn.scrollIntoView({ behavior: "smooth", block: "center" });
-        btn.classList.add("ring-4", "ring-purple-400");
-        setTimeout(() => btn.classList.remove("ring-4", "ring-purple-400"), 2500);
+    this.startUpdateMode("variants");
+  }
+
+  buildInventoryGeminiPrompt(mode, vehicle, parts) {
+    const listLines = parts.map(p => `${p.id}|${String(p.pieza || "").trim()}`).join("\n");
+    if (mode === "compatibility") {
+      return `Eres catalogador OEM automotriz en México. Usa búsqueda web (solo documentación oficial OEM, catálogos técnicos o fichas de fabricante; prohibido foros/blogs).\nVehículo en inventario: ${vehicle}\nNO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nInvestiga compatibilidad OEM real con otros modelos/años equivalentes para cada pieza y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"compatibility","vehicle":"${vehicle}","parts":[["ID_o_Pieza","compatibilidad_corta_oem","https://fuente_valida"]]}`;
+    }
+    if (mode === "variants") {
+      return `Eres catalogador técnico OEM en México. Usa búsqueda web en catálogos y manuales OEM.\nVehículo en inventario: ${vehicle}\nNO busques VIN, NO hagas despiece nuevo y NO cotices precios: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nIdentifica variantes técnicas OEM reales por pieza (pines/conectores, con/sin ABS, tipo de sensor, lado o versión aplicable) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"variants","vehicle":"${vehicle}","parts":[["ID_o_Pieza","variante_tecnica_corta","https://fuente_valida"]]}`;
+    }
+    return `Eres tasador OEM en México. Usa búsqueda web (varias publicaciones MX de pieza usada OEM + referencia 50% nueva original; nunca genéricas).\nVehículo en inventario: ${vehicle}\nNO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nActualiza precio justo usado MX y demanda local ("A" Alta, "M" Media, "B" Baja) para cada pieza y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"price","vehicle":"${vehicle}","parts":[["ID_o_Pieza",0,"A|M|B","ref_corta_mx","https://fuente_valida"]]}`;
+  }
+
+  async copyManualPrompt() {
+    const promptEl = document.getElementById("inv-gemini-prompt");
+    const statusEl = document.getElementById("inv-gemini-status");
+    if (!promptEl?.value) return;
+    try {
+      await navigator.clipboard.writeText(promptEl.value);
+      if (statusEl) statusEl.textContent = "Prompt copiado al portapapeles. Pégalo en Gemini y trae el JSON de respuesta.";
+    } catch (_) {
+      promptEl.select();
+      document.execCommand("copy");
+      if (statusEl) statusEl.textContent = "Prompt seleccionado/copiado. Pégalo en Gemini.";
+    }
+  }
+
+  async loadManualResponseFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const responseEl = document.getElementById("inv-gemini-response");
+      if (responseEl) responseEl.value = text;
+      this.validateManualGeminiResponse();
+    } catch (err) {
+      const statusEl = document.getElementById("inv-gemini-status");
+      if (statusEl) statusEl.textContent = `No se pudo leer el archivo: ${err.message || err}`;
+    }
+  }
+
+  validateManualGeminiResponse() {
+    const responseEl = document.getElementById("inv-gemini-response");
+    const statusEl = document.getElementById("inv-gemini-status");
+    const applyBtn = document.getElementById("inv-gemini-apply-btn");
+    const raw = String(responseEl?.value || "").trim();
+    if (!raw) {
+      if (statusEl) statusEl.textContent = "Pega primero la respuesta JSON de Gemini.";
+      return;
+    }
+
+    let parsed;
+    try {
+      const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      const startIdx = cleaned.indexOf("{");
+      const endIdx = cleaned.lastIndexOf("}");
+      parsed = JSON.parse(startIdx >= 0 && endIdx > startIdx ? cleaned.slice(startIdx, endIdx + 1) : cleaned);
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `JSON inválido: ${err.message}`;
+      if (applyBtn) applyBtn.disabled = true;
+      return;
+    }
+
+    const rows = Array.isArray(parsed?.parts) ? parsed.parts : [];
+    if (!rows.length) {
+      if (statusEl) statusEl.textContent = "El JSON no contiene elementos en 'parts'.";
+      if (applyBtn) applyBtn.disabled = true;
+      return;
+    }
+
+    const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const partsById = new Map((this.activeVehicleParts || []).map(p => [String(p.id), p]));
+    const partsByName = new Map((this.activeVehicleParts || []).map(p => [norm(p.pieza), p]));
+    const demandMap = { A: "Alta", M: "Media", B: "Baja", ALTA: "Alta", MEDIA: "Media", BAJA: "Baja" };
+
+    const validated = [];
+    rows.forEach(row => {
+      const isArr = Array.isArray(row);
+      const key = String(isArr ? row[0] : (row.id ?? row.pieza ?? "")).trim();
+      const matched = partsById.get(key) || partsByName.get(norm(key));
+      if (!matched) return;
+
+      if (this.updateMode === "compatibility") {
+        const compat = String(isArr ? row[1] : (row.compatibilidad ?? "")).trim();
+        const url = String(isArr ? row[2] : (row.url ?? "")).trim();
+        if (!compat) return;
+        validated.push({ part: matched, compatibilidad: compat, sourceUrl: url });
+      } else if (this.updateMode === "variants") {
+        const variant = String(isArr ? row[1] : (row.variante ?? row.observacion ?? "")).trim();
+        const url = String(isArr ? row[2] : (row.url ?? "")).trim();
+        if (!variant) return;
+        validated.push({ part: matched, variant, sourceUrl: url });
+      } else {
+        const newBase = Math.round(Number(isArr ? row[1] : (row.precio_base ?? row.precio ?? 0)));
+        if (!Number.isFinite(newBase) || newBase <= 0) return;
+        const rawDem = String(isArr ? row[2] : (row.demanda ?? matched.demanda ?? "M")).trim().toUpperCase();
+        const demanda = demandMap[rawDem] || matched.demanda || "Media";
+        const ref = String(isArr ? row[3] : (row.referencia ?? "")).trim();
+        const url = String(isArr ? row[4] : (row.url ?? "")).trim();
+        const newMin = (demanda === "Alta" || demanda === "Media")
+          ? Math.max(250, Math.round((newBase / 3) / 50) * 50)
+          : Math.max(150, Math.round((newBase * 0.5) / 50) * 50);
+        validated.push({ part: matched, newBase, newMin, demanda, ref, sourceUrl: url });
       }
     });
+
+    this.manualValidatedUpdates = validated;
+    this.renderManualPreview(validated);
+    if (applyBtn) applyBtn.disabled = validated.length === 0;
+    if (statusEl) {
+      statusEl.textContent = validated.length > 0
+        ? `✓ ${validated.length} pieza(s) emparejada(s) y lista(s) para aplicar.`
+        : "No se pudo emparejar ninguna fila del JSON con las piezas del vehículo activo.";
+    }
+  }
+
+  renderManualPreview(updates) {
+    const tbody = document.getElementById("ai-price-proposals-tbody");
+    if (!tbody) return;
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    tbody.innerHTML = updates.map(u => {
+      const p = u.part;
+      const safeUrl = /^https:\/\//i.test(u.sourceUrl || "") ? `<a href="${esc(u.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline text-[10px]">Ver fuente</a>` : `<span class="text-slate-400 text-[10px]">—</span>`;
+      return `
+        <tr class="text-xs">
+          <td class="py-2 px-3 font-bold text-slate-900">${esc(p.pieza)}<span class="block text-[10px] font-normal text-slate-500">ID: ${esc(p.id)}</span></td>
+          <td data-update-mode-column="compatibility" class="py-2 px-3 text-[11px] text-emerald-800 font-semibold">${esc(u.compatibilidad || "")}</td>
+          <td data-update-mode-column="price" class="py-2 px-3 font-mono whitespace-nowrap"><span class="text-slate-400 line-through">$${Number(p.precio_base || 0).toLocaleString()}</span> ➔ <strong class="text-slate-900">$${Number(u.newBase || 0).toLocaleString()}</strong></td>
+          <td data-update-mode-column="price" class="py-2 px-3 font-mono whitespace-nowrap"><span class="text-slate-400 line-through">$${Number(p.precio_minimo || 0).toLocaleString()}</span> ➔ <strong class="text-amber-700">$${Number(u.newMin || 0).toLocaleString()}</strong></td>
+          <td data-update-mode-column="variants" class="py-2 px-3 text-[11px] text-purple-900 font-semibold">${esc(u.variant || "")}</td>
+          <td class="py-2 px-3">${safeUrl}</td>
+        </tr>
+      `;
+    }).join("");
+    this.applyUpdateModeColumns();
+  }
+
+  async applyManualGeminiUpdates() {
+    const updates = this.manualValidatedUpdates || [];
+    if (!updates.length || !window.yonkeDB) return;
+    const cloudSaves = [];
+
+    updates.forEach(u => {
+      const p = u.part;
+      let patch = {};
+      if (this.updateMode === "compatibility") {
+        patch = { compatibilidad: u.compatibilidad };
+      } else if (this.updateMode === "variants") {
+        const prevObs = String(p.observacion || "").trim();
+        const tag = `[Variantes OEM]: ${u.variant}`;
+        const nextObs = prevObs.includes(tag) ? prevObs : (prevObs ? `${prevObs} | ${tag}` : tag);
+        patch = { observacion: nextObs };
+      } else {
+        patch = {
+          precio_base: u.newBase,
+          precio_minimo: u.newMin,
+          demanda: u.demanda
+        };
+      }
+      const updated = window.yonkeDB.updatePart(p.id, patch);
+      if (updated?._cloudSave) cloudSaves.push(updated._cloudSave);
+    });
+
+    try {
+      await Promise.allSettled(cloudSaves);
+    } catch (_) {}
+
+    window.appManager?.renderInventoryTable?.();
+    window.salesManager?.renderPartsGrid?.();
+    window.dashboardManager?.updateUI?.();
+    const count = updates.length;
+    this.closeModal();
+    alert(`✅ Se actualizaron ${count} pieza(s) del vehículo en el inventario.`);
   }
 
   closeModal() {
@@ -14399,6 +14571,8 @@ class AIPriceUpdaterManager {
     if (modal) modal.classList.add("hidden");
     this.closeUpdateOptions();
     this.proposals = [];
+    this.manualValidatedUpdates = [];
+    this.activeVehicleParts = [];
     this.isAnalyzing = false;
     this.updateMode = null;
   }
@@ -15353,6 +15527,9 @@ ${JSON.stringify(items)}`;
 
     if (window.appManager?.renderInventoryTable) {
       window.appManager.renderInventoryTable();
+    }
+    if (window.appManager?.refreshEditModalPhotos) {
+      window.appManager.refreshEditModalPhotos(targetPart);
     }
 
     if (!error429 && !apiErrorMsg) {
@@ -16928,9 +17105,52 @@ class AppManager {
     document.getElementById("edit-field-observacion").value = part.observacion || "";
     const negocioSelect = document.getElementById("edit-field-negocio");
     if (negocioSelect) negocioSelect.value = part.negocio || "FaceCar";
+    this.refreshEditModalPhotos(part);
 
     const modal = document.getElementById("edit-part-modal");
     if (modal) modal.classList.remove("hidden");
+  }
+
+  refreshEditModalPhotos(partOrId = null) {
+    const id = typeof partOrId === "object" && partOrId !== null
+      ? partOrId.id
+      : (partOrId || document.getElementById("edit-field-id")?.value);
+    const part = (typeof partOrId === "object" && partOrId !== null)
+      ? partOrId
+      : (id && window.yonkeDB ? window.yonkeDB.getPartById(id) : null);
+    const preview = document.getElementById("edit-field-photos-preview");
+    const countEl = document.getElementById("edit-field-photos-count");
+    if (!preview) return;
+    const photos = part
+      ? (window.salesManager && typeof window.salesManager._getOwnPartPhotos === "function"
+          ? window.salesManager._getOwnPartPhotos(part)
+          : (Array.isArray(part.fotos) ? part.fotos : []))
+      : [];
+    if (countEl) countEl.textContent = `(${photos.length})`;
+    preview.replaceChildren();
+    if (photos.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "text-[11px] text-slate-400";
+      empty.textContent = "Sin fotografías propias cargadas.";
+      preview.append(empty);
+      return;
+    }
+    photos.forEach((src, idx) => {
+      const wrap = document.createElement("div");
+      wrap.className = "relative w-16 h-16 rounded-xl overflow-hidden border border-slate-300 bg-white";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = `Foto ${idx + 1}`;
+      img.className = "w-full h-full object-cover";
+      wrap.append(img);
+      preview.append(wrap);
+    });
+  }
+
+  openEditPartPhotoModal() {
+    const id = document.getElementById("edit-field-id")?.value;
+    if (!id || !window.imagesManager) return;
+    window.imagesManager.openCameraModal(id);
   }
 
   closeEditModal() {
