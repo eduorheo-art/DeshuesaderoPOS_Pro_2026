@@ -4191,6 +4191,9 @@ class YonkeDB {
               }
 
               const myBiz = this.getCurrentBusiness();
+              if (partsRes.data.length > 0) {
+                this._knownPartColumns = new Set(Object.keys(partsRes.data[0]));
+              }
               this.parts = partsRes.data.map(p => {
                 const partOwner = p.owner_id || this.ownerId;
                 const partBiz = p.negocio || (partOwner === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
@@ -4448,12 +4451,20 @@ class YonkeDB {
       error?.code === "PGRST204" || /column|does not exist|schema cache/i.test(error?.message || "");
     const writePayload = async (payload, optionalFields) => {
       const currentPayload = { ...payload };
+      if (this._knownPartColumns instanceof Set && this._knownPartColumns.size > 0) {
+        optionalFields.forEach(col => {
+          if (!this._knownPartColumns.has(col)) delete currentPayload[col];
+        });
+      }
       this._missingPartColumns.forEach(col => {
         if (optionalFields.has(col)) delete currentPayload[col];
       });
       for (let attempt = 0; attempt <= Object.keys(payload).length; attempt++) {
         const result = await write(currentPayload);
-        if (!result.error) return result;
+        if (!result.error) {
+          this._partSchemaCalibrated = true;
+          return result;
+        }
         if (!isSchemaMismatch(result.error)) return result;
         const missingColumn = result.error.message?.match(/Could not find the '([^']+)' column/i)?.[1]
           || result.error.message?.match(/column ["']?([^"'\s]+)["']? does not exist/i)?.[1];
@@ -12057,55 +12068,64 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       ? await window.yonkeDB.getNextPartNumericId()
       : Date.now();
     let piezasAgregadasCount = 0;
-    this.currentPiecesList.forEach((item, idx) => {
-      if (!hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx)) {
-        const precioBase = Math.round(item.precio_mercado);
+    const healthyItems = this.currentPiecesList
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ idx }) => !hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx));
 
-        let precioMinimo = 0;
-        if (item.demanda === "Alta" || item.demanda === "Media") {
-          precioMinimo = Math.max(250, Math.round((precioBase * factorRecuperacion) / 50) * 50);
-        } else {
-          precioMinimo = Math.max(150, Math.round((precioBase * 0.50) / 50) * 50);
-        }
+    for (let i = 0; i < healthyItems.length; i++) {
+      const { item } = healthyItems[i];
+      const precioBase = Math.round(item.precio_mercado);
 
-        // Costo unitario ponderado proporcional al valor comercial de la pieza
-        const pesoPieza = totalValorRescatable > 0 ? (precioBase / totalValorRescatable) : (1 / totalSanas);
-        const costoUnitario = Math.max(50, Math.round((inversionTotal * pesoPieza) / 50) * 50);
-
-        if (window.yonkeDB && typeof window.yonkeDB.addPart === "function") {
-          const assignedPartId = nextPartId++;
-          const newPart = window.yonkeDB.addPart({
-            id: assignedPartId,
-            vehiculo_origen: model,
-            anio: this.anio || "",
-            pieza: item.pieza,
-            cantidad: 1,
-            estado: "En existencia",
-            precio_base: precioBase,
-            precio_minimo: precioMinimo,
-            costo_mercancia_unitario: costoUnitario,
-            costo: costoUnitario,
-            demanda: item.demanda || "Media",
-            compatibilidad: item.compatibilidad || `Manual OEM ${this.marca}: compatible con plataforma de ${this.vehiculo}`,
-            observacion: [
-              `Inspección In-Situ: Pieza sana. Color vehículo: ${colorFinal}. Demanda: ${item.demanda}.`,
-              item.busquedas_info || "",
-              item.demanda_referencia ? `Referencia de demanda: ${item.demanda_referencia}` : "",
-              item.precio_referencia ? `Precio referencial OEM usado: $${precioBase} MXN; ${item.precio_referencia}` : "",
-              item.precio_fuente_url ? `Fuente precio: ${item.precio_fuente_url}` : "",
-              Number(item.precio_conjunto) > 0
-                ? `[KIT_OPT: ind=${Number(item.precio_individual || precioBase)}; conj=${Number(item.precio_conjunto)}; modo=${item.modo_venta === "conjunto" ? "conjunto" : "individual"}${item.detalle_conjunto ? `; det=${String(item.detalle_conjunto).trim()}` : ""}]`
-                : "",
-              item.observacion_dano || ""
-            ].filter(Boolean).join(" "),
-            fotos: mainPhoto ? [mainPhoto] : [],
-            ubicacion_patio: `En carrocería ${model}`
-          });
-          if (newPart?._cloudSave) cloudSaves.push(newPart._cloudSave);
-          piezasAgregadasCount++;
-        }
+      let precioMinimo = 0;
+      if (item.demanda === "Alta" || item.demanda === "Media") {
+        precioMinimo = Math.max(250, Math.round((precioBase * factorRecuperacion) / 50) * 50);
+      } else {
+        precioMinimo = Math.max(150, Math.round((precioBase * 0.50) / 50) * 50);
       }
-    });
+
+      // Costo unitario ponderado proporcional al valor comercial de la pieza
+      const pesoPieza = totalValorRescatable > 0 ? (precioBase / totalValorRescatable) : (1 / totalSanas);
+      const costoUnitario = Math.max(50, Math.round((inversionTotal * pesoPieza) / 50) * 50);
+
+      if (window.yonkeDB && typeof window.yonkeDB.addPart === "function") {
+        const assignedPartId = nextPartId++;
+        const newPart = window.yonkeDB.addPart({
+          id: assignedPartId,
+          vehiculo_origen: model,
+          anio: this.anio || "",
+          pieza: item.pieza,
+          cantidad: 1,
+          estado: "En existencia",
+          precio_base: precioBase,
+          precio_minimo: precioMinimo,
+          costo_mercancia_unitario: costoUnitario,
+          costo: costoUnitario,
+          demanda: item.demanda || "Media",
+          compatibilidad: item.compatibilidad || `Manual OEM ${this.marca}: compatible con plataforma de ${this.vehiculo}`,
+          observacion: [
+            `Inspección In-Situ: Pieza sana. Color vehículo: ${colorFinal}. Demanda: ${item.demanda}.`,
+            item.busquedas_info || "",
+            item.demanda_referencia ? `Referencia de demanda: ${item.demanda_referencia}` : "",
+            item.precio_referencia ? `Precio referencial OEM usado: $${precioBase} MXN; ${item.precio_referencia}` : "",
+            item.precio_fuente_url ? `Fuente precio: ${item.precio_fuente_url}` : "",
+            Number(item.precio_conjunto) > 0
+              ? `[KIT_OPT: ind=${Number(item.precio_individual || precioBase)}; conj=${Number(item.precio_conjunto)}; modo=${item.modo_venta === "conjunto" ? "conjunto" : "individual"}${item.detalle_conjunto ? `; det=${String(item.detalle_conjunto).trim()}` : ""}]`
+              : "",
+            item.observacion_dano || ""
+          ].filter(Boolean).join(" "),
+          fotos: mainPhoto ? [mainPhoto] : [],
+          ubicacion_patio: `En carrocería ${model}`
+        });
+        if (newPart?._cloudSave) {
+          if (i === 0 && !window.yonkeDB._partSchemaCalibrated) {
+            await newPart._cloudSave;
+          } else {
+            cloudSaves.push(newPart._cloudSave);
+          }
+        }
+        piezasAgregadasCount++;
+      }
+    }
 
     try {
       const saveResults = await Promise.allSettled(cloudSaves);
@@ -12149,6 +12169,52 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       `• Precios mínimos: Distribuidos con la regla 3:1.\n` +
       `• Costo unitario: Registrado para cálculo de utilidad en cada pieza.`
     );
+
+    this.resetForNewValuation();
+    if (window.appManager && typeof window.appManager.switchView === "function") {
+      window.appManager.switchView("sales");
+    }
+  }
+
+  resetForNewValuation() {
+    this.marca = "";
+    this.vehiculo = "";
+    this.anio = "";
+    this.motor = "";
+    this.vin = "";
+    this.fallas = "";
+    this.gruaCost = 0;
+    this.currentModelName = "";
+    this.currentPiecesList = [];
+    this.currentPiecesContext = "";
+    this.damagedPieceIndexes = new Set();
+    this.verifiedVehicleData = null;
+    this.geminiDespieceCandidate = null;
+    this.vehicleSourceDetails = "";
+    this.despieceSourceDetails = "";
+    this.galleryPhotos = [];
+    this.lastRescatable = 0;
+    this.lastAltaMediaRescatable = 0;
+
+    ["valuator-marca-input", "valuator-vehiculo-input", "valuator-anio-input", "valuator-motor-input",
+     "valuator-color-input", "valuator-vin-input", "valuator-fallas-input", "valuator-deal-price",
+     "valuator-gemini-prompt", "valuator-gemini-response", "valuator-despiece-prompt", "valuator-despiece-response"
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    const gruaEl = document.getElementById("valuator-grua-cost");
+    if (gruaEl) gruaEl.value = "0";
+
+    ["frente", "costado_izq", "costado_der", "trasera", "interiores"].forEach(zone => {
+      if (typeof this.removePhoto === "function") this.removePhoto(zone);
+    });
+    this.resetVisualInspection();
+
+    document.getElementById("valuator-manual-gemini-panel")?.classList.add("hidden");
+    document.getElementById("valuator-manual-despiece-panel")?.classList.add("hidden");
+    this.renderChecklist();
+    this.calculateOffer();
   }
 }
 
