@@ -4443,10 +4443,14 @@ class YonkeDB {
   }
 
   async writePartWithSchemaFallback(write, modernPayload, legacyPayload) {
+    if (!this._missingPartColumns) this._missingPartColumns = new Set();
     const isSchemaMismatch = error =>
       error?.code === "PGRST204" || /column|does not exist|schema cache/i.test(error?.message || "");
     const writePayload = async (payload, optionalFields) => {
       const currentPayload = { ...payload };
+      this._missingPartColumns.forEach(col => {
+        if (optionalFields.has(col)) delete currentPayload[col];
+      });
       for (let attempt = 0; attempt <= Object.keys(payload).length; attempt++) {
         const result = await write(currentPayload);
         if (!result.error) return result;
@@ -4455,7 +4459,10 @@ class YonkeDB {
           || result.error.message?.match(/column ["']?([^"'\s]+)["']? does not exist/i)?.[1];
         const payloadKey = Object.keys(currentPayload).find(key => key.toLowerCase() === String(missingColumn || "").toLowerCase());
         if (!payloadKey || !optionalFields.has(payloadKey)) return result;
-        console.warn(`La columna opcional ${payloadKey} no existe en Supabase; se conserva localmente.`);
+        if (!this._missingPartColumns.has(payloadKey)) {
+          this._missingPartColumns.add(payloadKey);
+          console.warn(`La columna opcional ${payloadKey} no existe en Supabase; se conserva localmente.`);
+        }
         delete currentPayload[payloadKey];
       }
       return { data: null, error: new Error("No se pudo adaptar el registro de pieza al esquema actual de Supabase.") };
@@ -4576,8 +4583,9 @@ class YonkeDB {
     this.parts.unshift(newPart);
     this.persist();
     if (window.yonkeSupabaseClient && navigator.onLine) {
+      const numericId = Number(newPart.id);
+      const hasValidBigIntId = Number.isInteger(numericId) && numericId > 0;
       const cleanPart = {
-        id: String(newPart.id),
         vehiculo_origen: newPart.vehiculo_origen || "",
         anio: String(newPart.anio || ""),
         pieza: newPart.pieza || "",
@@ -4594,9 +4602,9 @@ class YonkeDB {
         fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
         ubicacion_patio: newPart.ubicacion_patio || "Patio general"
       };
+      if (hasValidBigIntId) cleanPart.id = numericId;
       if (newPart.owner_id) cleanPart.owner_id = newPart.owner_id;
       const legacyPart = {
-        id: String(newPart.id),
         "MODELO": newPart.vehiculo_origen || "",
         "AÑO": String(newPart.anio || ""),
         "PIEZA": newPart.pieza || "",
@@ -4614,6 +4622,7 @@ class YonkeDB {
         fotos: Array.isArray(newPart.fotos) ? newPart.fotos : [],
         updated_at: newPart.updated_at
       };
+      if (hasValidBigIntId) legacyPart.id = numericId;
       if (newPart.owner_id) legacyPart.owner_id = newPart.owner_id;
       newPart._cloudSave = this.writePartWithSchemaFallback(
         payload => window.yonkeSupabaseClient.from("yonke_parts").insert([payload]).select("id"),
@@ -4622,6 +4631,10 @@ class YonkeDB {
       ).then(({ data, error }) => {
         if (error) throw error;
         if (!data || !data.length) throw new Error("Supabase no confirmó el guardado de " + newPart.pieza);
+        if (data[0]?.id !== undefined && data[0]?.id !== null) {
+          newPart.id = data[0].id;
+          this.persist();
+        }
       });
       newPart._cloudSave.catch(e => console.warn("Sync insert part:", e));
     }
@@ -12040,6 +12053,9 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     const baseAltaMedia = this.lastAltaMediaRescatable || 1;
     const factorRecuperacion = Math.min(0.9, Math.max(0.2, inversionTotal / baseAltaMedia));
 
+    let nextPartId = (window.yonkeDB && typeof window.yonkeDB.getNextPartNumericId === "function")
+      ? await window.yonkeDB.getNextPartNumericId()
+      : Date.now();
     let piezasAgregadasCount = 0;
     this.currentPiecesList.forEach((item, idx) => {
       if (!hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx)) {
@@ -12057,8 +12073,9 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
         const costoUnitario = Math.max(50, Math.round((inversionTotal * pesoPieza) / 50) * 50);
 
         if (window.yonkeDB && typeof window.yonkeDB.addPart === "function") {
+          const assignedPartId = nextPartId++;
           const newPart = window.yonkeDB.addPart({
-            id: `P-${Date.now()}-${idx}`,
+            id: assignedPartId,
             vehiculo_origen: model,
             anio: this.anio || "",
             pieza: item.pieza,
