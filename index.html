@@ -2425,12 +2425,22 @@
           </div>
         </div>
 
-        <!-- Tabla Comparativa de Previsualización (sin selección fila por fila) -->
+        <!-- Tabla Comparativa de Previsualización con Selección de Aprobación -->
         <div class="border border-slate-200 rounded-xl overflow-hidden shadow-xs">
           <div class="overflow-x-auto max-h-[320px]">
             <table class="w-full text-left">
               <thead class="bg-slate-100 sticky top-0 z-10 border-b border-slate-200 text-[11px] font-bold text-slate-700 uppercase">
                 <tr>
+                  <th class="py-2.5 px-3 text-center w-10">
+                    <input
+                      type="checkbox"
+                      id="ai-price-select-all-chk"
+                      checked
+                      onchange="window.aiPriceUpdaterManager.toggleAll(this.checked)"
+                      class="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                      title="Marcar o desmarcar todas"
+                    />
+                  </th>
                   <th class="py-2.5 px-3">Pieza & Vehículo</th>
                   <th data-update-mode-column="compatibility" class="py-2.5 px-3">Compatibilidad OEM</th>
                   <th data-update-mode-column="price" class="py-2.5 px-3">Precio Base (Actual ➔ Nuevo)</th>
@@ -2448,31 +2458,54 @@
 
       </div>
 
-      <!-- Pie con Acciones Globales para el Vehículo -->
+      <!-- Pie con los 4 Botones de Validación -->
       <div id="ai-price-actions" class="hidden px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div class="text-[11px] text-slate-500 font-medium">
-          Se aplicará a todas las piezas coincidentes del vehículo tras validar el JSON.
+          Marca o desmarca las filas antes de aprobar o rechazar cambios.
         </div>
         
-        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-          <button 
-            type="button" 
-            id="inv-gemini-apply-btn"
-            onclick="window.aiPriceUpdaterManager.applyManualGeminiUpdates()"
+        <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            data-manual-apply-btn
+            onclick="window.aiPriceUpdaterManager.applyManualGeminiUpdates('all')"
             disabled
-            class="non-ai-action px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+            class="non-ai-action px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>✅</span>
-            <span>Aplicar al inventario del vehículo</span>
+            <span>Aceptar Todos</span>
           </button>
 
-          <button 
-            type="button" 
+          <button
+            type="button"
+            data-manual-apply-btn
+            onclick="window.aiPriceUpdaterManager.applyManualGeminiUpdates('selected')"
+            disabled
+            class="non-ai-action px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>☑️</span>
+            <span>Aceptar Marcados</span>
+          </button>
+
+          <button
+            type="button"
+            data-manual-apply-btn
+            onclick="window.aiPriceUpdaterManager.applyManualGeminiUpdates('unselected')"
+            disabled
+            class="non-ai-action px-3.5 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer"
+            title="Descarta las filas marcadas y aplica el cambio únicamente a las no marcadas"
+          >
+            <span>🚫</span>
+            <span>Rechazar Marcados</span>
+          </button>
+
+          <button
+            type="button"
             onclick="window.aiPriceUpdaterManager.declineAll()"
-            class="non-ai-action px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+            class="non-ai-action px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>❌</span>
-            <span>Cancelar</span>
+            <span>Rechazar Todo</span>
           </button>
         </div>
       </div>
@@ -14341,12 +14374,15 @@ class AIPriceUpdaterManager {
     content?.classList.remove("hidden");
     actions?.classList.remove("hidden");
 
+    const setApplyBtnsDisabled = (disabled) => {
+      document.querySelectorAll("[data-manual-apply-btn]").forEach(b => { b.disabled = disabled; });
+    };
     if (promptEl) promptEl.value = this.buildInventoryGeminiPrompt(mode, vehicle, parts);
     if (responseEl) responseEl.value = "";
     if (statusEl) statusEl.textContent = "Copia el prompt, consúltalo en Gemini y pega/importa aquí la respuesta JSON.";
-    if (applyBtn) applyBtn.disabled = true;
+    setApplyBtnsDisabled(true);
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-xs text-slate-400">Valida el JSON de Gemini para previsualizar los cambios de ${parts.length} pieza(s).</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-xs text-slate-400">Valida el JSON de Gemini para previsualizar los cambios de ${parts.length} pieza(s).</td></tr>`;
     }
 
     this.updateModeUI();
@@ -14395,12 +14431,33 @@ class AIPriceUpdaterManager {
   buildInventoryGeminiPrompt(mode, vehicle, parts) {
     const listLines = parts.map(p => `${p.id}|${String(p.pieza || "").trim()}`).join("\n");
     if (mode === "compatibility") {
-      return `Eres catalogador OEM automotriz en México. Usa búsqueda web (solo documentación oficial OEM, catálogos técnicos o fichas de fabricante; prohibido foros/blogs).\nVehículo en inventario: ${vehicle}\nNO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nInvestiga compatibilidad OEM real con otros modelos/años equivalentes para cada pieza y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"compatibility","vehicle":"${vehicle}","parts":[["ID_o_Pieza","compatibilidad_corta_oem","https://fuente_valida"]]}`;
+      return `Eres catalogador OEM automotriz en México. Usa búsqueda web.
+FUENTES PERMITIDAS: exclusivamente documentación técnica oficial del fabricante/importador, manuales de propietario y taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos OEM (o copias archivadas identificables del fabricante). PROHIBIDO usar foros, blogs, redes sociales, Wikipedia, NHTSA o sitios de anuncios.
+Vehículo en inventario: ${vehicle}
+NO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):
+${listLines}
+
+Investiga compatibilidad OEM verificada con otros modelos/años equivalentes para cada pieza y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
+{"mode":"compatibility","vehicle":"${vehicle}","parts":[["ID_o_Pieza","compatibilidad_corta_oem","https://fuente_oem_valida"]]}`;
     }
     if (mode === "variants") {
-      return `Eres catalogador técnico OEM en México. Usa búsqueda web en catálogos y manuales OEM.\nVehículo en inventario: ${vehicle}\nNO busques VIN, NO hagas despiece nuevo y NO cotices precios: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nIdentifica variantes técnicas OEM reales por pieza (pines/conectores, con/sin ABS, tipo de sensor, lado o versión aplicable) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"variants","vehicle":"${vehicle}","parts":[["ID_o_Pieza","variante_tecnica_corta","https://fuente_valida"]]}`;
+      return `Eres catalogador técnico OEM en México. Usa búsqueda web.
+FUENTES PERMITIDAS: exclusivamente documentación técnica oficial del fabricante/importador, manuales de taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos OEM. PROHIBIDO usar foros, blogs, redes sociales, Wikipedia, NHTSA o anuncios para sustentar datos técnicos.
+Vehículo en inventario: ${vehicle}
+NO busques VIN, NO hagas despiece nuevo y NO cotices precios: usa ÚNICAMENTE esta lista (${parts.length} piezas):
+${listLines}
+
+Identifica variantes técnicas OEM reales por pieza (pines/conectores, con/sin ABS, tipo de sensor, lado o versión aplicable) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
+{"mode":"variants","vehicle":"${vehicle}","parts":[["ID_o_Pieza","variante_tecnica_corta","https://fuente_oem_valida"]]}`;
     }
-    return `Eres tasador OEM en México. Usa búsqueda web (varias publicaciones MX de pieza usada OEM + referencia 50% nueva original; nunca genéricas).\nVehículo en inventario: ${vehicle}\nNO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):\n${listLines}\n\nActualiza precio justo usado MX y demanda local ("A" Alta, "M" Media, "B" Baja) para cada pieza y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):\n{"mode":"price","vehicle":"${vehicle}","parts":[["ID_o_Pieza",0,"A|M|B","ref_corta_mx","https://fuente_valida"]]}`;
+    return `Eres tasador pericial OEM en México. Usa búsqueda web.
+REGLAS ESTRICTAS DE PRECIO: cotiza ÚNICAMENTE piezas usadas originales OEM (nunca genéricas, alternativas, imitación ni reconstruidas). Sondea VARIAS publicaciones en el mercado digital mexicano (nunca un solo anuncio) para obtener la media justa usada y valídala/contrástala SIEMPRE contra el 50% del precio de pieza nueva original OEM (catálogo oficial/agencia).
+Vehículo en inventario: ${vehicle}
+NO busques VIN ni hagas despiece nuevo: usa ÚNICAMENTE esta lista (${parts.length} piezas):
+${listLines}
+
+Actualiza precio justo usado OEM en MXN y demanda local ("A" Alta, "M" Media, "B" Baja) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
+{"mode":"price","vehicle":"${vehicle}","parts":[["ID_o_Pieza",0,"A|M|B","Media MX + ref 50% nueva OEM","https://fuente_valida"]]}`;
   }
 
   async copyManualPrompt() {
@@ -14477,12 +14534,12 @@ class AIPriceUpdaterManager {
         const compat = String(isArr ? row[1] : (row.compatibilidad ?? "")).trim();
         const url = String(isArr ? row[2] : (row.url ?? "")).trim();
         if (!compat) return;
-        validated.push({ part: matched, compatibilidad: compat, sourceUrl: url });
+        validated.push({ part: matched, compatibilidad: compat, sourceUrl: url, selected: true });
       } else if (this.updateMode === "variants") {
         const variant = String(isArr ? row[1] : (row.variante ?? row.observacion ?? "")).trim();
         const url = String(isArr ? row[2] : (row.url ?? "")).trim();
         if (!variant) return;
-        validated.push({ part: matched, variant, sourceUrl: url });
+        validated.push({ part: matched, variant, sourceUrl: url, selected: true });
       } else {
         const newBase = Math.round(Number(isArr ? row[1] : (row.precio_base ?? row.precio ?? 0)));
         if (!Number.isFinite(newBase) || newBase <= 0) return;
@@ -14493,17 +14550,25 @@ class AIPriceUpdaterManager {
         const newMin = (demanda === "Alta" || demanda === "Media")
           ? Math.max(250, Math.round((newBase / 3) / 50) * 50)
           : Math.max(150, Math.round((newBase * 0.5) / 50) * 50);
-        validated.push({ part: matched, newBase, newMin, demanda, ref, sourceUrl: url });
+        validated.push({ part: matched, newBase, newMin, demanda, ref, sourceUrl: url, selected: true });
       }
     });
 
     this.manualValidatedUpdates = validated;
     this.renderManualPreview(validated);
-    if (applyBtn) applyBtn.disabled = validated.length === 0;
+    document.querySelectorAll("[data-manual-apply-btn]").forEach(b => { b.disabled = validated.length === 0; });
+    const masterChk = document.getElementById("ai-price-select-all-chk");
+    if (masterChk) masterChk.checked = validated.length > 0;
     if (statusEl) {
       statusEl.textContent = validated.length > 0
-        ? `✓ ${validated.length} pieza(s) emparejada(s) y lista(s) para aplicar.`
+        ? `✓ ${validated.length} pieza(s) emparejada(s). Marca o desmarca filas y elige cómo aplicar.`
         : "No se pudo emparejar ninguna fila del JSON con las piezas del vehículo activo.";
+    }
+  }
+
+  toggleManualRow(idx, checked) {
+    if (this.manualValidatedUpdates?.[idx]) {
+      this.manualValidatedUpdates[idx].selected = Boolean(checked);
     }
   }
 
@@ -14511,11 +14576,14 @@ class AIPriceUpdaterManager {
     const tbody = document.getElementById("ai-price-proposals-tbody");
     if (!tbody) return;
     const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-    tbody.innerHTML = updates.map(u => {
+    tbody.innerHTML = updates.map((u, idx) => {
       const p = u.part;
       const safeUrl = /^https:\/\//i.test(u.sourceUrl || "") ? `<a href="${esc(u.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-blue-600 underline text-[10px]">Ver fuente</a>` : `<span class="text-slate-400 text-[10px]">—</span>`;
       return `
         <tr class="text-xs">
+          <td class="py-2 px-3 text-center">
+            <input type="checkbox" ${u.selected !== false ? "checked" : ""} onchange="window.aiPriceUpdaterManager.toggleManualRow(${idx}, this.checked)" class="w-4 h-4 text-indigo-600 rounded border-slate-300 cursor-pointer" />
+          </td>
           <td class="py-2 px-3 font-bold text-slate-900">${esc(p.pieza)}<span class="block text-[10px] font-normal text-slate-500">ID: ${esc(p.id)}</span></td>
           <td data-update-mode-column="compatibility" class="py-2 px-3 text-[11px] text-emerald-800 font-semibold">${esc(u.compatibilidad || "")}</td>
           <td data-update-mode-column="price" class="py-2 px-3 font-mono whitespace-nowrap"><span class="text-slate-400 line-through">$${Number(p.precio_base || 0).toLocaleString()}</span> ➔ <strong class="text-slate-900">$${Number(u.newBase || 0).toLocaleString()}</strong></td>
@@ -14528,9 +14596,15 @@ class AIPriceUpdaterManager {
     this.applyUpdateModeColumns();
   }
 
-  async applyManualGeminiUpdates() {
-    const updates = this.manualValidatedUpdates || [];
-    if (!updates.length || !window.yonkeDB) return;
+  async applyManualGeminiUpdates(scope = "all") {
+    const allUpdates = this.manualValidatedUpdates || [];
+    const updates = scope === "selected"
+      ? allUpdates.filter(u => u.selected !== false)
+      : (scope === "unselected" ? allUpdates.filter(u => u.selected === false) : allUpdates);
+    if (!updates.length || !window.yonkeDB) {
+      alert("⚠️ No hay filas aplicables para esa selección.");
+      return;
+    }
     const cloudSaves = [];
 
     updates.forEach(u => {
@@ -15903,9 +15977,14 @@ ${JSON.stringify(items)}`;
   }
 
   toggleAll(checkedState) {
-    this.proposals.forEach(p => p.selected = checkedState);
     const masterChk = document.getElementById("ai-price-select-all-chk");
     if (masterChk) masterChk.checked = checkedState;
+    if (Array.isArray(this.manualValidatedUpdates) && this.manualValidatedUpdates.length > 0) {
+      this.manualValidatedUpdates.forEach(u => { u.selected = Boolean(checkedState); });
+      this.renderManualPreview(this.manualValidatedUpdates);
+      return;
+    }
+    this.proposals.forEach(p => p.selected = checkedState);
     this.renderProposals();
   }
 
