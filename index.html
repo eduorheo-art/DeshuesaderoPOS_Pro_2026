@@ -6084,11 +6084,6 @@ class SalesManager {
       return;
     }
 
-    const vehicleMainPhotos = new Set(
-      (window.yonkeDB?.getVehicles?.() || [])
-        .map(v => String(v.foto_principal || "").trim())
-        .filter(Boolean)
-    );
     parts.forEach(part => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -6099,10 +6094,7 @@ class SalesManager {
         this.openProductDetail(part.id);
       });
 
-      const photo = Array.isArray(part.fotos) ? part.fotos.find(value => {
-        const clean = String(value || "").trim();
-        return /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(clean) && !vehicleMainPhotos.has(clean);
-      }) : null;
+      const photo = this._getOwnPartPhotos(part)[0] || null;
       if (photo) {
         const image = document.createElement("img");
         image.alt = "";
@@ -6182,6 +6174,37 @@ class SalesManager {
     this.renderGlobalSearchResults(filtered, trimmed);
   }
 
+  _getOwnPartPhotos(part) {
+    if (!part || !Array.isArray(part.fotos) || part.fotos.length === 0) return [];
+    const vehiclePhotoSet = new Set();
+    (window.yonkeDB?.getVehicles?.() || []).forEach(v => {
+      if (v?.foto_principal) vehiclePhotoSet.add(String(v.foto_principal).trim());
+      if (Array.isArray(v?.fotos)) {
+        v.fotos.forEach(f => { if (f) vehiclePhotoSet.add(String(f).trim()); });
+      }
+    });
+    const origin = String(part.vehiculo_origen || "").trim().toLowerCase();
+    const sameVehicleCounts = new Map();
+    if (origin) {
+      (window.yonkeDB?.getParts?.() || []).forEach(p => {
+        if (String(p.vehiculo_origen || "").trim().toLowerCase() !== origin) return;
+        if (!Array.isArray(p.fotos)) return;
+        p.fotos.forEach(f => {
+          const clean = String(f || "").trim();
+          if (clean) sameVehicleCounts.set(clean, (sameVehicleCounts.get(clean) || 0) + 1);
+        });
+      });
+    }
+    return part.fotos.filter(value => {
+      const clean = String(value || "").trim();
+      if (!/^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(clean)) return false;
+      if (/wikimedia\.org/i.test(clean)) return false;
+      if (vehiclePhotoSet.has(clean)) return false;
+      if ((sameVehicleCounts.get(clean) || 0) >= 3) return false;
+      return true;
+    });
+  }
+
   // --- NUEVA INTERFAZ ESTILO MERCADO LIBRE ---
   openProductDetail(partId) {
     const part = window.yonkeDB.getPartById(partId);
@@ -6190,7 +6213,7 @@ class SalesManager {
     this.setSalesStep("detail");
 
     this.activePhotoIndex = 0;
-    const photos = Array.isArray(part.fotos) && part.fotos.length > 0 ? part.fotos : [];
+    const photos = this._getOwnPartPhotos(part);
 
     // Renderizar Galería estilo Mercado Libre
     this.renderGalleryML(photos, part);
@@ -16461,20 +16484,16 @@ class AppManager {
       container.append(empty);
       return;
     }
-    const vehicleMainPhotos = new Set(
-      (window.yonkeDB?.getVehicles?.() || [])
-        .map(v => String(v.foto_principal || "").trim())
-        .filter(Boolean)
-    );
     parts.forEach(part => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "sales-piece-card";
       button.setAttribute("aria-label", `Ver pieza ${part.pieza || "sin nombre"}`);
-      const photo = Array.isArray(part.fotos) ? part.fotos.find(value => {
-        const clean = String(value || "").trim();
-        return /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(clean) && !vehicleMainPhotos.has(clean);
-      }) : null;
+      const photo = window.salesManager && typeof window.salesManager._getOwnPartPhotos === "function"
+        ? (window.salesManager._getOwnPartPhotos(part)[0] || null)
+        : (Array.isArray(part.fotos) ? part.fotos.find(value =>
+            /^(https:\/\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(String(value || "")) && !/wikimedia\.org/i.test(String(value || ""))
+          ) : null);
       if (photo) {
         const image = document.createElement("img");
         image.alt = "";
