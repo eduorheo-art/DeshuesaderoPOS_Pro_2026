@@ -11782,6 +11782,59 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     this.lastAltaMediaRescatable = valorAltaYMedia;
   }
 
+  _calculateMinimumPrice3a1(precioBase, demanda) {
+    const base = Number(precioBase) || 0;
+    if (base <= 0) return 0;
+    const normalizedDemand = String(demanda || "").trim().toLowerCase();
+    const factor = normalizedDemand === "alta" ? 0.88 : (normalizedDemand === "baja" ? 0.68 : 0.78);
+    let minimum = Math.round((base * factor) / 50) * 50;
+    if (minimum >= base) minimum = Math.max(150, base - 100);
+    return Math.max(150, minimum);
+  }
+
+  async repairMatizMinimumPrices() {
+    if (!navigator.onLine || !window.yonkeSupabaseClient || !window.yonkeDB || !Array.isArray(window.yonkeDB.parts)) {
+      return 0;
+    }
+
+    const matizParts = window.yonkeDB.parts.filter(part => {
+      const source = `${part.vehiculo_origen || ""} ${part.anio || ""}`.toLowerCase();
+      return /chevrolet\s+matiz/.test(source) && /(^|\s)2012(\s|$)/.test(source);
+    });
+    if (!matizParts.length) return 0;
+
+    const costs = matizParts
+      .map(part => Number(part.costo_mercancia_unitario))
+      .filter(cost => Number.isFinite(cost) && cost > 0);
+    const hasUniformCost = costs.length > 1 && costs.every(cost => cost === costs[0]);
+    const cloudSaves = [];
+    let repairedCount = 0;
+
+    matizParts.forEach(part => {
+      const correctedMinimum = this._calculateMinimumPrice3a1(part.precio_base, part.demanda);
+      const patch = {};
+      if (correctedMinimum > 0 && Number(part.precio_minimo) !== correctedMinimum) {
+        patch.precio_minimo = correctedMinimum;
+      }
+      if (hasUniformCost) {
+        patch.costo_mercancia_unitario = null;
+        patch.costo = null;
+      }
+      if (!Object.keys(patch).length) return;
+
+      const updatedPart = window.yonkeDB.updatePart(part.id, patch);
+      if (updatedPart?._cloudSave) cloudSaves.push(updatedPart._cloudSave);
+      repairedCount++;
+    });
+
+    if (cloudSaves.length) {
+      const saveResults = await Promise.allSettled(cloudSaves);
+      const failedSave = saveResults.find(result => result.status === "rejected");
+      if (failedSave) throw failedSave.reason;
+    }
+    return repairedCount;
+  }
+
   // --- TRATO HECHO: ALTA EN PATIO E INVENTARIO CON REGLAS DE PRECIO (BASE MÁS ALTO Y MÍNIMO 3:1) ---
   async buyAndRegisterToInventory() {
     this.readFormInputs();
@@ -12060,15 +12113,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       if (newVehicle?._cloudSave) cloudSaves.push(newVehicle._cloudSave);
     }
 
-    // 3. Distribución equitativa y ponderada del COSTO por pieza
-    const inversionTotal = costoCompra + (this.gruaCost || 0);
+    // 3. Precios mínimos por pieza; el costo del vehículo no se reparte automáticamente
     const hiddenByBundles = this.getHiddenIndexesByBundles();
-    const piezasSanas = this.currentPiecesList.filter((_, idx) => !hiddenByBundles.has(idx) && !this.damagedPieceIndexes.has(idx));
-    const totalSanas = piezasSanas.length || 1;
-    const totalValorRescatable = piezasSanas.reduce((sum, item) => sum + (Number(item.precio_mercado) || 0), 0) || 1;
-    const baseAltaMedia = this.lastAltaMediaRescatable || 1;
-    const factorRecuperacion = Math.min(0.9, Math.max(0.2, inversionTotal / baseAltaMedia));
-
     let nextPartId = (window.yonkeDB && typeof window.yonkeDB.getNextPartNumericId === "function")
       ? await window.yonkeDB.getNextPartNumericId()
       : Date.now();
@@ -12080,17 +12126,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
     for (let i = 0; i < healthyItems.length; i++) {
       const { item } = healthyItems[i];
       const precioBase = Math.round(item.precio_mercado);
-
-      let precioMinimo = 0;
-      if (item.demanda === "Alta" || item.demanda === "Media") {
-        precioMinimo = Math.max(250, Math.round((precioBase * factorRecuperacion) / 50) * 50);
-      } else {
-        precioMinimo = Math.max(150, Math.round((precioBase * 0.50) / 50) * 50);
-      }
-
-      // Costo unitario ponderado proporcional al valor comercial de la pieza
-      const pesoPieza = totalValorRescatable > 0 ? (precioBase / totalValorRescatable) : (1 / totalSanas);
-      const costoUnitario = Math.max(50, Math.round((inversionTotal * pesoPieza) / 50) * 50);
+      const precioMinimo = this._calculateMinimumPrice3a1(precioBase, item.demanda);
 
       if (window.yonkeDB && typeof window.yonkeDB.addPart === "function") {
         const assignedPartId = nextPartId++;
@@ -12103,8 +12139,8 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
           estado: "En existencia",
           precio_base: precioBase,
           precio_minimo: precioMinimo,
-          costo_mercancia_unitario: costoUnitario,
-          costo: costoUnitario,
+          costo_mercancia_unitario: null,
+          costo: null,
           demanda: item.demanda || "Media",
           compatibilidad: item.compatibilidad || `Manual OEM ${this.marca}: compatible con plataforma de ${this.vehiculo}`,
           observacion: [
@@ -12172,7 +12208,7 @@ Reglas: collision_damage_visible solo es true ante daño de colisión visible; m
       `📦 ${piezasAgregadasCount} refacciones OEM cargadas al inventario con su costo unitario asignado.\n\n` +
       `• Precios base: Máximo valor de mercado digital.\n` +
       `• Precios mínimos: Distribuidos con la regla 3:1.\n` +
-      `• Costo unitario: Registrado para cálculo de utilidad en cada pieza.`
+      `• Costo unitario: No se distribuye automáticamente; captúralo por unidad en Editar datos.`
     );
 
     this.resetForNewValuation();
@@ -16240,7 +16276,10 @@ class AppManager {
     if (window.ghostPartsManager) window.ghostPartsManager.init();
     if (window.financesManager) window.financesManager.init();
     if (window.dashboardManager) window.dashboardManager.init();
-    if (window.vehicleValuatorManager) window.vehicleValuatorManager.init();
+    if (window.vehicleValuatorManager) {
+      window.vehicleValuatorManager.init();
+      await window.vehicleValuatorManager.repairMatizMinimumPrices();
+    }
     if (window.imagesManager) window.imagesManager.init();
     if (window.excelSyncManager) window.excelSyncManager.init();
     if (window.aiRegisterManager) window.aiRegisterManager.init();
@@ -16632,6 +16671,22 @@ class AppManager {
       const norm = str => String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
       const targetModel = norm(image.dataset.vehicleModel || vehicle || "");
       const targetBrand = norm(brand || "");
+      const buttonPhotoOverrides = [
+        { models: ["opelastra2002"], src: "assets/vehicle-buttons/chevrolet-opel-astra-2002.png" },
+        { models: ["f1501988", "f150"], src: "assets/vehicle-buttons/ford-f150-1988.png" },
+        { models: ["altima4a2010", "altima4ageneracion2010", "altima4agen2010"], src: "assets/vehicle-buttons/nissan-altima-4a-2010.png" },
+        { models: ["tsuru32001"], src: "assets/vehicle-buttons/nissan-tsuru-3-2001.png" },
+        { models: ["sienna"], src: "assets/vehicle-buttons/toyota-sienna.png" },
+        { models: ["jettaa42006"], src: "assets/vehicle-buttons/volkswagen-jetta-a4-2006.png" },
+        { models: ["polo2017"], src: "assets/vehicle-buttons/volkswagen-polo-2017.png" }
+      ];
+      const override = buttonPhotoOverrides.find(entry =>
+        entry.models.some(model => targetModel === model || targetModel.includes(model) || model.includes(targetModel))
+      );
+      if (override) {
+        image.src = override.src;
+        return;
+      }
 
       // 1. Priorizar foto principal asignada en patio (yonkeDB.getVehicles)
       if (window.yonkeDB && typeof window.yonkeDB.getVehicles === "function") {
