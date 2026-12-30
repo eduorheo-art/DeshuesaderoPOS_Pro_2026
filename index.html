@@ -4161,141 +4161,166 @@ class YonkeDB {
             expenses: `${STORAGE_KEY_EXPENSES}:${this.ownerId}`
           };
           
+          this._loadLocalCache();
+          const hasWarmCache = this.parts.length > 0;
           if (window.yonkeSupabaseClient && navigator.onLine) {
-            try {
-              console.log("Conectando con Supabase para descargar inventario en vivo...");
-              const [partsRes, vehiclesRes, salesRes, expensesRes] = await Promise.all([
-                window.yonkeSupabaseClient.from("yonke_parts").select("*"),
-                window.yonkeSupabaseClient.from("yonke_vehicles").select("*"),
-                window.yonkeSupabaseClient.from("yonke_sales").select("*"),
-                window.yonkeSupabaseClient.from("yonke_expenses").select("*")
-              ]);
-
-              const failedQuery = [partsRes, vehiclesRes, salesRes, expensesRes].find(result => result.error);
-              if (failedQuery) throw failedQuery.error;
-              if ([partsRes, vehiclesRes, salesRes, expensesRes].some(result => !Array.isArray(result.data))) {
-                throw new Error("Supabase devolvió una respuesta de datos inválida.");
-              }
-
-              const myBiz = this.getCurrentBusiness();
-              if (partsRes.data.length > 0) {
-                this._knownPartColumns = new Set(Object.keys(partsRes.data[0]));
-              }
-              this.parts = partsRes.data.map(p => {
-                const partOwner = p.owner_id || this.ownerId;
-                const partBiz = p.negocio || (partOwner === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
-                return {
-                  owner_id: partOwner,
-                  negocio: partBiz,
-                  id: p.id,
-                  vehiculo_origen: p.vehiculo_origen || p["MODELO"] || "Sin vehículo",
-                  anio: p.anio || p["AÑO"] || "",
-                  pieza: p.pieza || p["PIEZA"] || "Pieza sin nombre",
-                  estado: p.estado || p["ESTADO"] || "En existencia",
-                  precio_base: Number(p.precio_base !== undefined ? p.precio_base : p["PRECIO (BASE)"]) || 0,
-                  precio_minimo: Number(p.precio_minimo !== undefined ? p.precio_minimo : p["PRECIO (MINIMO)"]) || 0,
-                  cantidad: p.cantidad !== undefined ? p.cantidad : (p["CANTIDAD"] !== undefined ? p["CANTIDAD"] : 1),
-                  costo_mercancia_unitario: p.costo_mercancia_unitario !== undefined && p.costo_mercancia_unitario !== null && p.costo_mercancia_unitario !== ""
-                    ? Number(p.costo_mercancia_unitario)
-                    : (p["COSTO MERCANCIA UNITARIO"] !== undefined && p["COSTO MERCANCIA UNITARIO"] !== "" ? Number(p["COSTO MERCANCIA UNITARIO"]) : null),
-                  venta_final: p.venta_final !== undefined ? p.venta_final : p["VENTA FINAL"],
-                  fecha_venta: p.fecha_venta || p["FECHA VENTA"] || p["FECHA DE VENTA"] || null,
-                  observacion: p.observacion || p["OBSERVACION"] || "",
-                  compatibilidad: p.compatibilidad || p["COMPATIBILIDAD (OTROS)"] || "",
-                  demanda: p.demanda || p["DEMANDA"] || "",
-                  busquedas_info: p.busquedas_info || p["BUSQUEDAS_INFO"] || "",
-                  fotos: Array.isArray(p.fotos) ? p.fotos : [],
-                  updated_at: p.updated_at || null
-                };
+            if (hasWarmCache) {
+              this._syncFromSupabase().then(synced => {
+                if (!synced) return;
+                window.salesManager?.populateMarcaDropdown?.();
+                window.appManager?.renderSalesSelectionButtons?.();
+                window.appManager?.renderInventoryTable?.();
+                window.dashboardManager?.updateUI?.();
               });
-
-              let localParts = [];
-              try {
-                const rawParts = localStorage.getItem(this.storageKeys.parts);
-                const parsedParts = rawParts ? JSON.parse(rawParts) : [];
-                if (Array.isArray(parsedParts)) localParts = parsedParts;
-              } catch (cacheErr) {
-                console.warn("Caché local de piezas ilegible:", cacheErr);
-              }
-              const localById = new Map(localParts.map(item => [String(item.id), item]));
-              const pendingCloud = [];
-              this.parts = this.parts.map(part => {
-                const local = localById.get(String(part.id));
-                const localTime = Date.parse(local?.updated_at || 0) || 0;
-                const cloudTime = Date.parse(part.updated_at || 0) || 0;
-                if (!local) return part;
-                const hasLocalOnlyMetadata = (!part.anio && local.anio)
-                  || (part.costo_mercancia_unitario === null && local.costo_mercancia_unitario !== null && local.costo_mercancia_unitario !== undefined)
-                  || (!part.demanda && local.demanda)
-                  || (!part.busquedas_info && local.busquedas_info);
-                if (localTime <= cloudTime && !hasLocalOnlyMetadata) return part;
-                const merged = {
-                  ...part,
-                  anio: part.anio || local.anio || "",
-                  costo_mercancia_unitario: part.costo_mercancia_unitario ?? local.costo_mercancia_unitario ?? null,
-                  demanda: part.demanda || local.demanda || "",
-                  busquedas_info: part.busquedas_info || local.busquedas_info || "",
-                  ...(localTime > cloudTime ? {
-                    precio_base: local.precio_base,
-                    precio_minimo: local.precio_minimo,
-                    compatibilidad: local.compatibilidad || "",
-                    updated_at: local.updated_at
-                  } : {})
-                };
-                if (localTime > cloudTime) pendingCloud.push(merged);
-                return merged;
-              });
-              pendingCloud.forEach(part => {
-                this.savePartToCloud(part).catch(err => console.warn("Reenvío de pieza pendiente:", err));
-              });
-
-              this.vehicles = vehiclesRes.data.map(row => {
-                const vehOwner = row.owner_id || this.ownerId;
-                const vehBiz = row.negocio || (vehOwner === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
-                return {
-                  ...row,
-                  owner_id: vehOwner,
-                  negocio: vehBiz
-                };
-              });
-
-              // Las ventas y gastos cargados son EXCLUSIVAMENTE los de esta cuenta (RLS en Supabase solo devuelve los propios)
-              this.sales = salesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
-              this.expenses = expensesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
-              
-              cloudLoaded = true;
-              this.persist();
-              console.log(`✅ Inventario cargado y mapeado desde Supabase (${this.parts.length} piezas).`);
-          } catch (cloudErr) {
-            console.error("No se pudieron cargar los datos de Supabase:", cloudErr);
-            const status = document.getElementById("yonke-sync-status-text");
-            if (status) status.textContent = `Error cargando datos de Supabase: ${cloudErr.message || "revisa la autenticación y RLS"}`;
+            } else {
+              await this._syncFromSupabase();
+            }
           }
-        }
-
-        if (!cloudLoaded) {
-          const myBiz = this.getCurrentBusiness();
-          const readCache = key => {
-            const value = localStorage.getItem(key);
-            if (!value) return [];
-            const records = JSON.parse(value);
-            if (!Array.isArray(records)) throw new Error(`Caché local inválida: ${key}`);
-            return records.map(record => ({
-              ...record,
-              owner_id: record.owner_id || this.ownerId,
-              negocio: record.negocio || (record.owner_id === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"))
-            }));
-          };
-          this.parts = readCache(this.storageKeys.parts);
-          this.vehicles = readCache(this.storageKeys.vehicles);
-          this.sales = readCache(this.storageKeys.sales);
-          this.expenses = readCache(this.storageKeys.expenses);
-          this.persist();
-        }
         } catch (err) {
           console.error("Error en init:", err);
         }
       }
+
+  _loadLocalCache() {
+    try {
+      const myBiz = this.getCurrentBusiness();
+      const readCache = key => {
+        const value = localStorage.getItem(key);
+        if (!value) return [];
+        const records = JSON.parse(value);
+        if (!Array.isArray(records)) return [];
+        return records.map(record => ({
+          ...record,
+          owner_id: record.owner_id || this.ownerId,
+          negocio: record.negocio || (record.owner_id === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"))
+        }));
+      };
+      this.parts = readCache(this.storageKeys.parts);
+      this.vehicles = readCache(this.storageKeys.vehicles);
+      this.sales = readCache(this.storageKeys.sales);
+      this.expenses = readCache(this.storageKeys.expenses);
+    } catch (e) {
+      console.warn("Caché local omitida:", e);
+    }
+  }
+
+  async _syncFromSupabase() {
+    if (this._syncPromise) return this._syncPromise;
+    this._syncPromise = (async () => {
+      try {
+        console.log("Conectando con Supabase para descargar inventario en vivo...");
+        const [partsRes, vehiclesRes, salesRes, expensesRes] = await Promise.all([
+          window.yonkeSupabaseClient.from("yonke_parts").select("*"),
+          window.yonkeSupabaseClient.from("yonke_vehicles").select("*"),
+          window.yonkeSupabaseClient.from("yonke_sales").select("*"),
+          window.yonkeSupabaseClient.from("yonke_expenses").select("*")
+        ]);
+
+        const failedQuery = [partsRes, vehiclesRes, salesRes, expensesRes].find(result => result.error);
+        if (failedQuery) throw failedQuery.error;
+        if ([partsRes, vehiclesRes, salesRes, expensesRes].some(result => !Array.isArray(result.data))) {
+          throw new Error("Supabase devolvió una respuesta de datos inválida.");
+        }
+
+        const myBiz = this.getCurrentBusiness();
+        if (partsRes.data.length > 0) {
+          this._knownPartColumns = new Set(Object.keys(partsRes.data[0]));
+        }
+        this.parts = partsRes.data.map(p => {
+          const partOwner = p.owner_id || this.ownerId;
+          const partBiz = p.negocio || (partOwner === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
+          return {
+            owner_id: partOwner,
+            negocio: partBiz,
+            id: p.id,
+            vehiculo_origen: p.vehiculo_origen || p["MODELO"] || "Sin vehículo",
+            anio: p.anio || p["AÑO"] || "",
+            pieza: p.pieza || p["PIEZA"] || "Pieza sin nombre",
+            estado: p.estado || p["ESTADO"] || "En existencia",
+            precio_base: Number(p.precio_base !== undefined ? p.precio_base : p["PRECIO (BASE)"]) || 0,
+            precio_minimo: Number(p.precio_minimo !== undefined ? p.precio_minimo : p["PRECIO (MINIMO)"]) || 0,
+            cantidad: p.cantidad !== undefined ? p.cantidad : (p["CANTIDAD"] !== undefined ? p["CANTIDAD"] : 1),
+            costo_mercancia_unitario: p.costo_mercancia_unitario !== undefined && p.costo_mercancia_unitario !== null && p.costo_mercancia_unitario !== ""
+              ? Number(p.costo_mercancia_unitario)
+              : (p["COSTO MERCANCIA UNITARIO"] !== undefined && p["COSTO MERCANCIA UNITARIO"] !== "" ? Number(p["COSTO MERCANCIA UNITARIO"]) : null),
+            venta_final: p.venta_final !== undefined ? p.venta_final : p["VENTA FINAL"],
+            fecha_venta: p.fecha_venta || p["FECHA VENTA"] || p["FECHA DE VENTA"] || null,
+            observacion: p.observacion || p["OBSERVACION"] || "",
+            compatibilidad: p.compatibilidad || p["COMPATIBILIDAD (OTROS)"] || "",
+            demanda: p.demanda || p["DEMANDA"] || "",
+            busquedas_info: p.busquedas_info || p["BUSQUEDAS_INFO"] || "",
+            fotos: Array.isArray(p.fotos) ? p.fotos : [],
+            updated_at: p.updated_at || null
+          };
+        });
+
+        let localParts = [];
+        try {
+          const rawParts = localStorage.getItem(this.storageKeys.parts);
+          const parsedParts = rawParts ? JSON.parse(rawParts) : [];
+          if (Array.isArray(parsedParts)) localParts = parsedParts;
+        } catch (cacheErr) {
+          console.warn("Caché local de piezas ilegible:", cacheErr);
+        }
+        const localById = new Map(localParts.map(item => [String(item.id), item]));
+        const pendingCloud = [];
+        this.parts = this.parts.map(part => {
+          const local = localById.get(String(part.id));
+          const localTime = Date.parse(local?.updated_at || 0) || 0;
+          const cloudTime = Date.parse(part.updated_at || 0) || 0;
+          if (!local) return part;
+          const hasLocalOnlyMetadata = (!part.anio && local.anio)
+            || (part.costo_mercancia_unitario === null && local.costo_mercancia_unitario !== null && local.costo_mercancia_unitario !== undefined)
+            || (!part.demanda && local.demanda)
+            || (!part.busquedas_info && local.busquedas_info);
+          if (localTime <= cloudTime && !hasLocalOnlyMetadata) return part;
+          const merged = {
+            ...part,
+            anio: part.anio || local.anio || "",
+            costo_mercancia_unitario: part.costo_mercancia_unitario ?? local.costo_mercancia_unitario ?? null,
+            demanda: part.demanda || local.demanda || "",
+            busquedas_info: part.busquedas_info || local.busquedas_info || "",
+            ...(localTime > cloudTime ? {
+              precio_base: local.precio_base,
+              precio_minimo: local.precio_minimo,
+              compatibilidad: local.compatibilidad || "",
+              updated_at: local.updated_at
+            } : {})
+          };
+          if (localTime > cloudTime) pendingCloud.push(merged);
+          return merged;
+        });
+        pendingCloud.forEach(part => {
+          this.savePartToCloud(part).catch(err => console.warn("Reenvío de pieza pendiente:", err));
+        });
+
+        this.vehicles = vehiclesRes.data.map(row => {
+          const vehOwner = row.owner_id || this.ownerId;
+          const vehBiz = row.negocio || (vehOwner === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
+          return {
+            ...row,
+            owner_id: vehOwner,
+            negocio: vehBiz
+          };
+        });
+
+        this.sales = salesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
+        this.expenses = expensesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
+
+        this.persist();
+        console.log(`✅ Inventario cargado y mapeado desde Supabase (${this.parts.length} piezas).`);
+        return true;
+      } catch (cloudErr) {
+        console.error("No se pudieron cargar los datos de Supabase:", cloudErr);
+        const status = document.getElementById("yonke-sync-status-text");
+        if (status) status.textContent = `Error cargando datos de Supabase: ${cloudErr.message || "revisa la autenticación y RLS"}`;
+        return false;
+      } finally {
+        this._syncPromise = null;
+      }
+    })();
+    return this._syncPromise;
+  }
 
   getCurrentBusiness() {
     const companyEl = document.getElementById("yonke-company-name");
@@ -4319,6 +4344,22 @@ class YonkeDB {
     return this.getCurrentBusiness() === "Autopartes El Meyuca" ? "FaceCar" : "Autopartes El Meyuca";
   }
 
+  _stripHeavyMediaForCache(records) {
+    return records.map(record => {
+      const hasInlineFotos = Array.isArray(record.fotos) && record.fotos.some(f => typeof f === "string" && f.startsWith("data:image/"));
+      const hasInlineMain = typeof record.foto_principal === "string" && record.foto_principal.startsWith("data:image/");
+      if (!hasInlineFotos && !hasInlineMain) return record;
+      const copy = { ...record };
+      if (hasInlineFotos) {
+        copy.fotos = record.fotos.filter(f => typeof f === "string" && !f.startsWith("data:image/"));
+      }
+      if (hasInlineMain) {
+        copy.foto_principal = "";
+      }
+      return copy;
+    });
+  }
+
   persist() {
     try {
       if (!this.storageKeys || !this.ownerId) return;
@@ -4329,8 +4370,8 @@ class YonkeDB {
           if (!record.negocio) record.negocio = (record.owner_id === this.ownerId ? myBiz : (myBiz === "FaceCar" ? "Autopartes El Meyuca" : "FaceCar"));
         });
       });
-      localStorage.setItem(this.storageKeys.parts, JSON.stringify(this.parts));
-      localStorage.setItem(this.storageKeys.vehicles, JSON.stringify(this.vehicles));
+      localStorage.setItem(this.storageKeys.parts, JSON.stringify(this._stripHeavyMediaForCache(this.parts)));
+      localStorage.setItem(this.storageKeys.vehicles, JSON.stringify(this._stripHeavyMediaForCache(this.vehicles)));
       localStorage.setItem(this.storageKeys.sales, JSON.stringify(this.sales));
       localStorage.setItem(this.storageKeys.expenses, JSON.stringify(this.expenses));
     } catch (e) {
@@ -16278,7 +16319,9 @@ class AppManager {
     if (window.dashboardManager) window.dashboardManager.init();
     if (window.vehicleValuatorManager) {
       window.vehicleValuatorManager.init();
-      await window.vehicleValuatorManager.repairMatizMinimumPrices();
+      setTimeout(() => {
+        window.vehicleValuatorManager?.repairMatizMinimumPrices?.().catch(() => {});
+      }, 2500);
     }
     if (window.imagesManager) window.imagesManager.init();
     if (window.excelSyncManager) window.excelSyncManager.init();
@@ -16596,13 +16639,18 @@ class AppManager {
       const logoImage = document.createElement("img");
       logoImage.alt = "";
       logoImage.loading = "lazy";
+      logoImage.decoding = "async";
       logoImage.referrerPolicy = "no-referrer";
-      if (brandIconSlug) {
+      const cachedBrandLogos = this._getBrandLogosCache();
+      const cachedUrl = cachedBrandLogos[brandSlug];
+      if (cachedUrl) {
+        logoImage.src = cachedUrl;
+      } else if (brandIconSlug) {
         logoImage.src = `https://cdn.simpleicons.org/${brandIconSlug}/${brandColors[brandSlug] || "64748b"}`;
         logoImage.addEventListener("error", () => this.loadSalesBrandLogo(logoImage, brand));
       }
       button.append(logoImage);
-      if (!brandIconSlug) this.loadSalesBrandLogo(logoImage, brand);
+      if (!cachedUrl && !brandIconSlug) this.loadSalesBrandLogo(logoImage, brand);
       button.addEventListener("click", () => {
         brandSelect.value = brand;
         brandSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -16744,6 +16792,25 @@ class AppManager {
     }
   }
 
+  _getBrandLogosCache() {
+    try {
+      const raw = localStorage.getItem("yonke_brand_logos_cache");
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  _setBrandLogoCache(brandSlug, url) {
+    if (!brandSlug || !url) return;
+    try {
+      const cache = this._getBrandLogosCache();
+      cache[brandSlug] = url;
+      localStorage.setItem("yonke_brand_logos_cache", JSON.stringify(cache));
+    } catch (_) {}
+  }
+
   async loadSalesBrandLogo(image, brand) {
     if (image.dataset.fallbackAttempted) {
       image.remove();
@@ -16776,6 +16843,8 @@ class AppManager {
         image.remove();
         return;
       }
+      this._setBrandLogoCache(brandSlug, url);
+      image.decoding = "async";
       image.src = url;
       image.addEventListener("error", () => image.remove(), { once: true });
     } catch (error) {
@@ -17010,13 +17079,18 @@ class AppManager {
       const logoImage = document.createElement("img");
       logoImage.alt = "";
       logoImage.loading = "lazy";
+      logoImage.decoding = "async";
       logoImage.referrerPolicy = "no-referrer";
-      if (brandIconSlug) {
+      const cachedBrandLogos = this._getBrandLogosCache();
+      const cachedUrl = cachedBrandLogos[brandSlug];
+      if (cachedUrl) {
+        logoImage.src = cachedUrl;
+      } else if (brandIconSlug) {
         logoImage.src = `https://cdn.simpleicons.org/${brandIconSlug}/${brandColors[brandSlug] || "64748b"}`;
         logoImage.addEventListener("error", () => this.loadSalesBrandLogo(logoImage, brand));
       }
       button.append(logoImage);
-      if (!brandIconSlug) this.loadSalesBrandLogo(logoImage, brand);
+      if (!cachedUrl && !brandIconSlug) this.loadSalesBrandLogo(logoImage, brand);
       button.addEventListener("click", () => {
         this.showInventoryVehicles(brand);
       });
