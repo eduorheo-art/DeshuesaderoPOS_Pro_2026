@@ -17628,24 +17628,31 @@ class AppManager {
     if (this.rowGeminiMode === "variant") {
       if (title) title.textContent = "Consultar Variante Técnica OEM (solo esta fila)";
       if (promptEl) {
-        promptEl.value = `Eres catalogador técnico OEM en México. Usa búsqueda web.
-FUENTES PERMITIDAS: exclusivamente documentación técnica oficial del fabricante/importador, manuales de taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos OEM (PROHIBIDO foros, blogs, redes sociales, Wikipedia, NHTSA o sitios de anuncios).
+        promptEl.value = `Eres catalogador técnico OEM automotriz en México. Usa búsqueda web en documentación técnica oficial del fabricante o importador, manuales de taller/servicio OEM, fichas técnicas, boletines y catálogos de partes OEM (evita foros, blogs, redes sociales, Wikipedia, NHTSA o sitios de anuncios).
+
 Vehículo: ${vehicleLabel}
-Pieza única: ${pieza}
-NO modifiques ni cotices precios. Identifica únicamente las variantes técnicas OEM reales de esta pieza (pines/conectores, con/sin ABS, motorización o lado aplicable) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
-{"mode":"variant","pieza":"${pieza}","variante":"variante_tecnica_corta","fuente":"https://fuente_oem_valida"}`;
+Pieza a revisar: ${pieza}
+
+Objetivo: Investiga y detalla TODAS las variantes técnicas OEM reales de esta pieza para ese vehículo/año en el mercado mexicano (por ejemplo: código de motor, distribución por cadena vs banda, número de pines/conectores, con o sin ABS/A-C/dirección asistida, transmisión manual vs automática, o diferencias entre paquetes/versiones). No omitas variantes ni resumas en exceso; si no existen variantes y es única para todas las versiones, indícalo con claridad. No cotices precios ni modifiques otros datos.
+
+Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
+{"mode":"variant","pieza":"${pieza}","variante":"detalle completo de variantes OEM por versión/motor/conectores","fuente":"https://fuente_oem_valida"}`;
       }
     } else {
       if (title) title.textContent = "Actualización de Compatibilidad, Demanda y Precio OEM (solo esta fila)";
       if (promptEl) {
-        promptEl.value = `Eres tasador pericial y catalogador OEM en México. Usa búsqueda web.
-REGLAS ESTRICTAS:
-1) Compatibilidad OEM: usa exclusivamente documentación oficial del fabricante, manuales o catálogos técnicos OEM (prohibido foros, blogs, Wikipedia, NHTSA).
-2) Precio: cotiza ÚNICAMENTE pieza usada original OEM (nunca genérica, imitación ni reconstruida). Sondea VARIAS publicaciones MX (nunca un solo anuncio) para obtener la media justa usada y valídala SIEMPRE contra el 50% del precio de pieza nueva original OEM.
-Vehículo: ${vehicleLabel}
-Pieza única: ${pieza}
-Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
-{"mode":"update","pieza":"${pieza}","compatibilidad":"compatibilidad_oem_corta","precio_base":0,"demanda":"A|M|B","referencia":"Media MX + ref 50% nueva OEM","fuente":"https://fuente_valida"}`;
+        promptEl.value = `Eres tasador pericial y catalogador OEM automotriz en México. Usa búsqueda web.
+
+Vehículo base: ${vehicleLabel}
+Pieza a actualizar: ${pieza}
+
+Instrucciones técnicas (no omitas versiones ni acortes datos clave):
+1) Compatibilidad cruzada OEM ("quitar y poner"): Con base en catálogos oficiales de fabricante, manuales o tablas de números de parte OEM (sin foros, blogs, Wikipedia ni NHTSA), indica exactamente con qué otros modelos, años, motorizaciones y versiones es compatible esta pieza sin adaptaciones (plug & play). Si solo aplica a versiones específicas de ${vehicleLabel}, especifícalo con precisión.
+2) Precio justo usado OEM en México: Cotiza únicamente pieza usada original OEM (nunca genérica, alternativa, imitación ni reconstruida). Sondea varias publicaciones en el mercado digital mexicano (no dependas de un solo anuncio) y valida la media contra el 50% del precio de la pieza nueva original OEM.
+3) Demanda local en México: clasifica como "A" (Alta), "M" (Media) o "B" (Baja).
+
+Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
+{"mode":"update","pieza":"${pieza}","compatibilidad":"otros vehículos, años, motores y versiones exactas compatibles OEM (quitar y poner)","precio_base":0,"demanda":"A|M|B","referencia":"Media MX + ref 50% nueva OEM","fuente":"https://fuente_valida"}`;
       }
     }
     if (respEl) respEl.value = "";
