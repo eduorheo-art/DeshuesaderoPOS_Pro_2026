@@ -2555,6 +2555,15 @@
             <span>🔍</span>
             <span>Consultar Variante</span>
           </button>
+          <button
+            type="button"
+            onclick="window.appManager.deleteEditedPart()"
+            class="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+            title="Eliminar permanentemente esta pieza del inventario local y de Supabase"
+          >
+            <span>🗑️</span>
+            <span>Borrar</span>
+          </button>
         </div>
 
         <div id="edit-row-gemini-panel" class="hidden p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5 text-xs">
@@ -4694,6 +4703,30 @@ class YonkeDB {
     this.parts[index] = part;
     this.persist();
     part._cloudSave = this.savePartToCloud(part);
+    return part;
+  }
+
+  async deletePart(id) {
+    const index = this.parts.findIndex(p => String(p.id) === String(id));
+    if (index === -1) throw new Error("No se encontró la pieza en el inventario.");
+    const part = this.parts[index];
+
+    if (!window.yonkeSupabaseClient || !navigator.onLine) {
+      throw new Error("Conecta el dispositivo a internet para confirmar el borrado permanente en Supabase.");
+    }
+
+    const { data, error } = await window.yonkeSupabaseClient
+      .from("yonke_parts")
+      .delete()
+      .eq("id", part.id)
+      .select("id");
+    if (error) throw error;
+    if (!data || !data.length) {
+      throw new Error("Supabase no confirmó la eliminación (verifica que el registro pertenezca a tu cuenta).");
+    }
+
+    this.parts.splice(index, 1);
+    this.persist();
     return part;
   }
 
@@ -18142,6 +18175,44 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
     if (window.salesManager) window.salesManager.renderPartsGrid();
     if (window.dashboardManager) window.dashboardManager.updateUI();
     alert("✅ ¡Pieza actualizada con éxito!");
+  }
+
+  async deleteEditedPart() {
+    const id = document.getElementById("edit-field-id")?.value;
+    if (!id || !window.yonkeDB) return;
+    const part = window.yonkeDB.getPartById(id);
+    const label = part ? `${part.pieza} (${part.vehiculo_origen}) [ID: ${part.id}]` : `ID: ${id}`;
+
+    const step1 = confirm(
+      `⚠️ ELIMINAR REGISTRO DEL INVENTARIO\n\n` +
+      `Pieza: ${label}\n\n` +
+      `Esta acción borrará la pieza de forma PERMANENTE tanto en tu dispositivo como en Supabase y no volverá a aparecer a menos que la registres de nuevo.\n\n` +
+      `¿Deseas continuar?`
+    );
+    if (!step1) return;
+
+    const confirmationText = prompt(
+      `🔒 CONFIRMACIÓN FINAL PARA EVITAR BORRADOS ACCIDENTALES\n\n` +
+      `Escribe exactamente la palabra BORRAR para eliminar definitivamente "${part?.pieza || id}":`
+    );
+    if (String(confirmationText || "").trim().toUpperCase() !== "BORRAR") {
+      alert("Operación cancelada. El registro se conserva en tu inventario.");
+      return;
+    }
+
+    try {
+      await window.yonkeDB.deletePart(id);
+      this.selectedPartIdForEdit = null;
+      this.closeEditModal();
+      this.initializeInventoryFilters();
+      this.renderInventoryTable();
+      if (window.salesManager) window.salesManager.renderPartsGrid();
+      if (window.dashboardManager) window.dashboardManager.updateUI();
+      alert("✅ Registro eliminado permanentemente de tu inventario local y en la nube.");
+    } catch (err) {
+      console.error("Error al borrar pieza:", err);
+      alert(`❌ No se pudo eliminar el registro: ${err.message || err}`);
+    }
   }
 }
 
