@@ -6248,13 +6248,8 @@ class SalesManager {
     const normQuery = this._normalizeSearchText(rawQuery);
     if (!normQuery) return true;
 
-    const haystack = this._normalizeSearchText([
-      part.pieza,
-      part.vehiculo_origen,
-      part.compatibilidad,
-      part.observacion,
-      part.codigo
-    ].filter(Boolean).join(" "));
+    const haystack = this._normalizeSearchText(part?.pieza || "");
+    if (!haystack) return false;
 
     if (haystack.includes(normQuery)) return true;
 
