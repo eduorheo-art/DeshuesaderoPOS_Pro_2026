@@ -2566,6 +2566,26 @@
           </button>
         </div>
 
+        <div id="edit-delete-confirm-box" class="hidden p-3.5 rounded-xl bg-rose-50 border border-rose-300 space-y-2.5 text-xs">
+          <p id="edit-delete-confirm-text" class="font-bold text-rose-900"></p>
+          <div class="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onclick="window.appManager.cancelDeleteEditedPart()"
+              class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-xl cursor-pointer transition"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onclick="window.appManager.confirmDeleteEditedPart()"
+              class="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow cursor-pointer transition"
+            >
+              Confirmar
+            </button>
+          </div>
+        </div>
+
         <div id="edit-row-gemini-panel" class="hidden p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5 text-xs">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span id="edit-row-gemini-title" class="font-black text-indigo-950">Prompt para Gemini</span>
@@ -17856,6 +17876,7 @@ class AppManager {
 
     document.getElementById("edit-row-ai-actions")?.classList.remove("hidden");
     document.getElementById("edit-row-gemini-panel")?.classList.add("hidden");
+    document.getElementById("edit-delete-confirm-box")?.classList.add("hidden");
 
     document.getElementById("edit-field-pieza").value = part.pieza || "";
     document.getElementById("edit-field-modelo").value = part.vehiculo_origen || "";
@@ -18177,31 +18198,30 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
     alert("✅ ¡Pieza actualizada con éxito!");
   }
 
-  async deleteEditedPart() {
+  deleteEditedPart() {
     const id = document.getElementById("edit-field-id")?.value;
     if (!id || !window.yonkeDB) return;
     const part = window.yonkeDB.getPartById(id);
     const label = part ? `${part.pieza} (${part.vehiculo_origen}) [ID: ${part.id}]` : `ID: ${id}`;
-
-    const step1 = confirm(
-      `⚠️ ELIMINAR REGISTRO DEL INVENTARIO\n\n` +
-      `Pieza: ${label}\n\n` +
-      `Esta acción borrará la pieza de forma PERMANENTE tanto en tu dispositivo como en Supabase y no volverá a aparecer a menos que la registres de nuevo.\n\n` +
-      `¿Deseas continuar?`
-    );
-    if (!step1) return;
-
-    const confirmationText = prompt(
-      `🔒 CONFIRMACIÓN FINAL PARA EVITAR BORRADOS ACCIDENTALES\n\n` +
-      `Escribe exactamente la palabra BORRAR para eliminar definitivamente "${part?.pieza || id}":`
-    );
-    if (String(confirmationText || "").trim().toUpperCase() !== "BORRAR") {
-      alert("Operación cancelada. El registro se conserva en tu inventario.");
-      return;
+    const box = document.getElementById("edit-delete-confirm-box");
+    const textEl = document.getElementById("edit-delete-confirm-text");
+    if (textEl) {
+      textEl.textContent = `⚠️ ¿Confirmas eliminar permanentemente "${label}" del inventario local y de Supabase? Esta acción no se puede deshacer.`;
     }
+    box?.classList.remove("hidden");
+  }
+
+  cancelDeleteEditedPart() {
+    document.getElementById("edit-delete-confirm-box")?.classList.add("hidden");
+  }
+
+  async confirmDeleteEditedPart() {
+    const id = document.getElementById("edit-field-id")?.value;
+    if (!id || !window.yonkeDB) return;
 
     try {
       await window.yonkeDB.deletePart(id);
+      this.cancelDeleteEditedPart();
       this.selectedPartIdForEdit = null;
       this.closeEditModal();
       this.initializeInventoryFilters();
