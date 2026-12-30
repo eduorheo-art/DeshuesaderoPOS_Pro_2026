@@ -4327,6 +4327,9 @@ class YonkeDB {
 
         this.persist();
         console.log(`✅ Inventario cargado y mapeado desde Supabase (${this.parts.length} piezas).`);
+        this.ensureRecurringCreditsSynced().then(added => {
+          if (added) window.financesManager?.updateUI?.();
+        }).catch(() => {});
         return true;
       } catch (cloudErr) {
         console.error("No se pudieron cargar los datos de Supabase:", cloudErr);
@@ -5183,6 +5186,18 @@ class YonkeDB {
 
   // --- FINANZAS Y CAJAS ---
   getFinancesSummary() {
+    const CASHBOX_CUTOFF_DATE = "2026-12-29";
+    const CASHBOX_CUTOFF_TS = Date.parse("2026-12-30T04:00:00.000Z");
+    const isAfterCutoff = (dateStr, updatedAt) => {
+      const d = String(dateStr || "").slice(0, 10);
+      if (d > CASHBOX_CUTOFF_DATE) return true;
+      if (d === CASHBOX_CUTOFF_DATE) {
+        const ts = Date.parse(updatedAt || 0) || 0;
+        return ts >= CASHBOX_CUTOFF_TS;
+      }
+      return false;
+    };
+
     let totalVendido = 0;
     let totalCajaA_ingresos = 0;
     let totalCajaB_ingresos = 0;
@@ -5191,6 +5206,7 @@ class YonkeDB {
     salesForReporting.forEach(s => {
       const monto = Number(s.monto_cobrado) || 0;
       totalVendido += monto;
+      if (!isAfterCutoff(s.fecha || s.fecha_venta, s.updated_at)) return;
       const cajaA = s.caja_a === null || s.caja_a === undefined || s.caja_a === "" ? monto * 0.80 : Number(s.caja_a);
       const cajaB = s.caja_b === null || s.caja_b === undefined || s.caja_b === "" ? monto * 0.20 : Number(s.caja_b);
       totalCajaA_ingresos += Number.isFinite(cajaA) ? cajaA : 0;
@@ -5205,14 +5221,17 @@ class YonkeDB {
       const partId = String(part.id);
       if (ventaFinal <= 0 || recordedPartIds.has(partId)) return;
       totalVendido += ventaFinal;
+      if (!isAfterCutoff(part.fecha_venta, part.updated_at)) return;
       totalCajaA_ingresos += ventaFinal * 0.8;
       totalCajaB_ingresos += ventaFinal * 0.2;
     });
 
     // Los pagos de moto y las compras de vehículos se cargan a Caja A.
     let totalGastosCajaB = 0;
+    let totalGastosCajaB_PostCutoff = 0;
     let pagadoMoto = 0;
     let totalMotoPagado = 0;
+    let totalMotoPostCutoff = 0;
     let sueldosRetirados = 0;
     let otrosGastos = 0;
     const currentMonth = new Date().toISOString().slice(0, 7);
@@ -5220,11 +5239,15 @@ class YonkeDB {
     this.expenses.forEach(e => {
       const monto = Number(e.monto) || 0;
       const isMoto = e.categoria === "moto" || (e.concepto || "").toLowerCase().includes("moto");
+      const isRetro = /regularizaci[oó]n|autom[aá]tica post-enganche|mensualidad fija \d+ de 15/i.test(String(e.nota || ""));
+      const postCutoff = !isRetro && isAfterCutoff(e.fecha, e.updated_at);
       if (isMoto) {
         totalMotoPagado += monto;
+        if (postCutoff) totalMotoPostCutoff += monto;
         if ((e.fecha || "").startsWith(currentMonth)) pagadoMoto += monto;
       } else {
         totalGastosCajaB += monto;
+        if (postCutoff) totalGastosCajaB_PostCutoff += monto;
       }
       if (!isMoto && (e.categoria === "sueldo" || (e.concepto || "").toLowerCase().includes("sueldo"))) {
         sueldosRetirados += monto;
@@ -5233,10 +5256,17 @@ class YonkeDB {
       }
     });
 
-    const comprasVehiculos = this.vehicles.reduce((total, vehicle) => total + (Number(vehicle.costo) || 0), 0);
-    const saldoCajaA = Number((totalCajaA_ingresos - comprasVehiculos - totalMotoPagado).toFixed(2));
-    const saldoCajaB_Bruto = Number(totalCajaB_ingresos.toFixed(2));
-    const saldoCajaB_Neto = Number((saldoCajaB_Bruto - totalGastosCajaB).toFixed(2));
+    const comprasVehiculosTotal = this.vehicles.reduce((total, vehicle) => total + (Number(vehicle.costo) || 0), 0);
+    const comprasVehiculosPostCutoff = this.vehicles.reduce((total, vehicle) => {
+      if (!isAfterCutoff(vehicle.fecha_ingreso, vehicle.updated_at)) return total;
+      return total + (Number(vehicle.costo) || 0);
+    }, 0);
+
+    const CAJA_A_INICIAL = 15000;
+    const CAJA_B_INICIAL = 0;
+    const saldoCajaA = Number((CAJA_A_INICIAL + totalCajaA_ingresos - comprasVehiculosPostCutoff - totalMotoPostCutoff).toFixed(2));
+    const saldoCajaB_Bruto = Number((CAJA_B_INICIAL + totalCajaB_ingresos).toFixed(2));
+    const saldoCajaB_Neto = Number((saldoCajaB_Bruto - totalGastosCajaB_PostCutoff).toFixed(2));
 
     // Sueldo sugerido disponible (máximo topado a $3,000 en el corte)
     // El excedente sobre $3,000 pasa al colchón de reserva
@@ -5249,14 +5279,14 @@ class YonkeDB {
       cajaA: {
         ingresosTotales: Number(totalCajaA_ingresos.toFixed(2)),
         saldoDisponible: saldoCajaA,
-        comprasVehiculos: Number(comprasVehiculos.toFixed(2)),
+        comprasVehiculos: Number(comprasVehiculosTotal.toFixed(2)),
         pagadoMoto: Number(totalMotoPagado.toFixed(2)),
         pagoMotoMes: Number(pagadoMoto.toFixed(2)),
         porcentaje: 80
       },
       cajaB: {
         ingresosTotales: saldoCajaB_Bruto,
-        totalGastado: Number(totalGastosCajaB.toFixed(2)),
+        totalGastado: Number(totalGastosCajaB_PostCutoff.toFixed(2)),
         saldoNeto: saldoCajaB_Neto,
         pagadoMoto,
         metaMotoMensual: 2066,
@@ -5387,6 +5417,88 @@ class YonkeDB {
     this.expenses.unshift(expense);
     this.persist();
     return expense;
+  }
+
+  async ensureRecurringCreditsSynced() {
+    if (this._recurringSynced || !window.yonkeSupabaseClient || !navigator.onLine || !this.ownerId) return;
+    this._recurringSynced = true;
+    const today = new Date();
+    const pad = n => String(n).padStart(2, "0");
+    const todayStr = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+    const currentYM = todayStr.slice(0, 7);
+    const toAdd = [];
+
+    const addMonthsYM = (startYM, offset) => {
+      const [y, m] = startYM.split("-").map(Number);
+      const d = new Date(y, (m - 1) + offset, 1);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+    };
+    const buildSafeDate = (ym, day) => {
+      const [y, m] = ym.split("-").map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      return `${ym}-${pad(Math.min(day, lastDay))}`;
+    };
+
+    // 1. Mensualidades de Moto ($2,066) posteriores al enganche sin duplicar meses ya registrados
+    const motoExpenses = this.expenses.filter(e => e.categoria === "moto" || /moto/i.test(e.concepto || ""));
+    const enganche = motoExpenses.find(e => /enganche/i.test(e.concepto || "")) || motoExpenses.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];
+    if (enganche && /^\d{4}-\d{2}-\d{2}$/.test(String(enganche.fecha || ""))) {
+      const startDay = Number(enganche.fecha.slice(8, 10)) || 27;
+      const startYM = enganche.fecha.slice(0, 7);
+      const existingMotoMonths = new Set(motoExpenses.map(e => String(e.fecha || "").slice(0, 7)).filter(Boolean));
+      for (let offset = 1; offset <= 60; offset++) {
+        const ym = addMonthsYM(startYM, offset);
+        if (ym > currentYM) break;
+        if (existingMotoMonths.has(ym)) continue;
+        const payDate = buildSafeDate(ym, startDay);
+        if (payDate > todayStr) break;
+        existingMotoMonths.add(ym);
+        toAdd.push({
+          fecha: payDate,
+          concepto: "Mensualidad de moto",
+          categoria: "moto",
+          monto: 2066,
+          nota: "Mensualidad automática post-enganche"
+        });
+      }
+    }
+
+    // 2. POCO F9 Pro fijo a 15 mensualidades desde el primer registro en adelante
+    const pocoExpenses = this.expenses.filter(e => /poco\s*f9/i.test(e.concepto || ""));
+    if (pocoExpenses.length > 0) {
+      const firstPoco = [...pocoExpenses].sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)))[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(firstPoco.fecha || ""))) {
+        const startDay = Number(firstPoco.fecha.slice(8, 10)) || 29;
+        const startYM = firstPoco.fecha.slice(0, 7);
+        const baseAmount = Number(firstPoco.monto) || 846;
+        const existingPocoMonths = new Set(pocoExpenses.map(e => String(e.fecha || "").slice(0, 7)).filter(Boolean));
+        for (let k = 0; k < 15; k++) {
+          const ym = addMonthsYM(startYM, k);
+          if (ym > currentYM) break;
+          if (existingPocoMonths.has(ym)) continue;
+          const payDate = buildSafeDate(ym, startDay);
+          if (payDate > todayStr) break;
+          existingPocoMonths.add(ym);
+          toAdd.push({
+            fecha: payDate,
+            concepto: `Pago de POCO F9 Pro (${k + 1}/15)`,
+            categoria: "general",
+            monto: baseAmount,
+            nota: `Mensualidad fija ${k + 1} de 15`
+          });
+        }
+      }
+    }
+
+    if (!toAdd.length) return false;
+    for (const item of toAdd) {
+      try {
+        await this.addExpense(item);
+      } catch (err) {
+        console.warn("No se pudo registrar mensualidad automática:", item, err);
+      }
+    }
+    return true;
   }
 
   // --- MÉTRICAS Y TABLERO DE CONTROL (POR VEHÍCULO) ---
@@ -8299,8 +8411,28 @@ class FinancesManager {
       return;
     }
 
+    const motoCumulativeById = new Map();
+    let motoRunning = 0;
+    [...expenses]
+      .filter(e => e.categoria === "moto" || /moto/i.test(e.concepto || ""))
+      .sort((a, b) => String(a.fecha || "").localeCompare(String(b.fecha || "")))
+      .forEach(e => {
+        motoRunning += Number(e.monto) || 0;
+        motoCumulativeById.set(String(e.id || `${e.fecha}_${e.concepto}`), motoRunning);
+      });
+
+    const pocoIndexById = new Map();
+    [...expenses]
+      .filter(e => /poco\s*f9/i.test(e.concepto || ""))
+      .sort((a, b) => String(a.fecha || "").localeCompare(String(b.fecha || "")))
+      .forEach((e, i) => {
+        pocoIndexById.set(String(e.id || `${e.fecha}_${e.concepto}`), i + 1);
+      });
+
+    const sortedExpenses = [...expenses].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
     let rowsHtml = "";
-    expenses.forEach(e => {
+    sortedExpenses.forEach(e => {
+      const rowKey = String(e.id || `${e.fecha}_${e.concepto}`);
       let badge = `<span class="px-2 py-0.5 text-xs font-semibold rounded bg-gray-100 text-gray-700">General</span>`;
       if (e.categoria === "moto") {
         badge = `<span class="px-2 py-0.5 text-xs font-semibold rounded bg-blue-100 text-blue-800">🛵 Moto</span>`;
@@ -8324,10 +8456,18 @@ class FinancesManager {
         }
       }
 
+      let extraMeta = "";
+      if (motoCumulativeById.has(rowKey)) {
+        extraMeta = `<span class="block text-[11px] font-bold text-blue-700">Total pagado acumulado: $${motoCumulativeById.get(rowKey).toLocaleString()}</span>`;
+      } else if (pocoIndexById.has(rowKey)) {
+        const num = pocoIndexById.get(rowKey);
+        extraMeta = `<span class="block text-[11px] font-bold text-indigo-700">Mensualidad ${Math.min(15, num)}/15 · Acumulado: $${(num * (Number(e.monto) || 846)).toLocaleString()}</span>`;
+      }
+
       rowsHtml += `
         <tr class="border-b border-gray-100 hover:bg-gray-50 text-sm">
           <td class="py-2.5 px-3 text-gray-500 font-mono text-xs">${e.fecha}</td>
-          <td class="py-2.5 px-3 text-gray-900 font-medium">${e.concepto}</td>
+          <td class="py-2.5 px-3 text-gray-900 font-medium">${e.concepto}${extraMeta}</td>
           <td class="py-2.5 px-3">${badge}</td>
           <td class="py-2.5 px-3 text-right font-black text-rose-600">-${Number(e.monto).toLocaleString()}</td>
         </tr>
