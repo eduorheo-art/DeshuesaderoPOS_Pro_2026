@@ -17614,45 +17614,80 @@ class AppManager {
     const pieza = document.getElementById("edit-field-pieza")?.value.trim() || "";
     const vehiculo = document.getElementById("edit-field-modelo")?.value.trim() || this.inventoryVehicle || "";
     const anio = document.getElementById("edit-field-anio")?.value.trim() || "";
+    const compatBd = document.getElementById("edit-field-compatibilidad")?.value.trim() || "";
+    const obsBd = document.getElementById("edit-field-observacion")?.value.trim() || "";
+    const precioBd = document.getElementById("edit-field-precio-base")?.value || 0;
     if (!pieza) {
       alert("⚠️ Escribe el nombre de la pieza antes de generar el prompt.");
       return;
     }
+
+    const normVeh = str => String(str || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const targetVeh = normVeh(vehiculo);
+    const vehicleRecord = (window.yonkeDB?.getVehicles?.() || []).find(v => {
+      const m = normVeh(v.modelo || "");
+      return m && targetVeh && (m.includes(targetVeh) || targetVeh.includes(m));
+    });
+    const vin = String(vehicleRecord?.vin || "").trim() || "no_registrado";
     const vehicleLabel = [vehiculo, anio].filter(Boolean).join(" ");
+
+    const inputPayload = {
+      identidad_dura: {
+        vehiculo: vehicleLabel,
+        anio_modelo: anio || "no_especificado",
+        vin,
+        mercado: "Mexico"
+      },
+      observaciones_patio: obsBd || "ninguna",
+      db_unverified_snapshot: {
+        trust_db: false,
+        pieza_bd: pieza,
+        compatibilidad_bd: compatBd,
+        precio_base_bd: Number(precioBd) || 0
+      }
+    };
+
     const panel = document.getElementById("edit-row-gemini-panel");
     const title = document.getElementById("edit-row-gemini-title");
     const promptEl = document.getElementById("edit-row-gemini-prompt");
     const respEl = document.getElementById("edit-row-gemini-response");
     const statusEl = document.getElementById("edit-row-gemini-status");
 
+    const auditClause = `REGLA DE AUDITORÍA CRUZADA (PROHIBICIÓN DE ANCLAJE):
+- Trata 'db_unverified_snapshot' (trust_db: false) como hipótesis NO verificada; NUNCA lo tomes como verdad OEM ni definas compatibilidad, códigos o variantes basándote en él (puede tener un motor/versión erróneo registrado).
+- Valida contra 'identidad_dura' (VIN, año-modelo, mercado México) y 'observaciones_patio' usando documentación oficial del fabricante, manuales de taller y catálogos OEM (sin foros, blogs, Wikipedia, NHTSA ni sitios de anuncios).
+- Si el dato de BD contradice al VIN/OEM o hay múltiples variantes incompatibles (ej. distribución por cadena vs banda, distinto código de motor, pines/ABS), repórtalo en 'estado_bd': "conflicto" y detállalo en 'conflicto_bd'.`;
+
     if (this.rowGeminiMode === "variant") {
-      if (title) title.textContent = "Consultar Variante Técnica OEM (solo esta fila)";
+      if (title) title.textContent = "Consultar Variante Técnica OEM (con auditoría de BD)";
       if (promptEl) {
-        promptEl.value = `Eres catalogador técnico OEM automotriz en México. Usa búsqueda web en documentación técnica oficial del fabricante o importador, manuales de taller/servicio OEM, fichas técnicas, boletines y catálogos de partes OEM (evita foros, blogs, redes sociales, Wikipedia, NHTSA o sitios de anuncios).
+        promptEl.value = `Eres catalogador técnico OEM automotriz en México. Usa búsqueda web.
+${auditClause}
 
-Vehículo: ${vehicleLabel}
-Pieza a revisar: ${pieza}
+Datos de entrada:
+${JSON.stringify(inputPayload)}
 
-Objetivo: Investiga y detalla TODAS las variantes técnicas OEM reales de esta pieza para ese vehículo/año en el mercado mexicano (por ejemplo: código de motor, distribución por cadena vs banda, número de pines/conectores, con o sin ABS/A-C/dirección asistida, transmisión manual vs automática, o diferencias entre paquetes/versiones). No omitas variantes ni resumas en exceso; si no existen variantes y es única para todas las versiones, indícalo con claridad. No cotices precios ni modifiques otros datos.
+Objetivo: Detalla TODAS las variantes técnicas OEM reales de esta pieza para esa plataforma/año (código de motor, cadena vs banda, pines/conectores, con/sin ABS/A-C, transmisión manual vs automática). No omitas variantes ni cotices precios.
 
 Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
-{"mode":"variant","pieza":"${pieza}","variante":"detalle completo de variantes OEM por versión/motor/conectores","fuente":"https://fuente_oem_valida"}`;
+{"mode":"variant","trust_db":false,"pieza_verificada":"nombre_oem","estado_bd":"ok|conflicto|sin_dato","conflicto_bd":"","variante":"detalle completo de variantes OEM por versión/motor/conectores","fuente":"https://fuente_oem_valida"}`;
       }
     } else {
-      if (title) title.textContent = "Actualización de Compatibilidad, Demanda y Precio OEM (solo esta fila)";
+      if (title) title.textContent = "Actualización OEM, Auditoría BD y Precio (solo esta fila)";
       if (promptEl) {
         promptEl.value = `Eres tasador pericial y catalogador OEM automotriz en México. Usa búsqueda web.
+${auditClause}
 
-Vehículo base: ${vehicleLabel}
-Pieza a actualizar: ${pieza}
+Instrucciones técnicas:
+1) Compatibilidad cruzada OEM ("quitar y poner"): Con base en catálogos oficiales OEM, indica exactamente con qué otros modelos, años, motorizaciones y versiones es compatible esta pieza sin adaptaciones.
+2) Precio usado original OEM en México: Cotiza únicamente pieza usada original OEM (nunca genérica ni precio de venta rápida). Sondea varias publicaciones MX y valida la media contra el 50% de nueva original OEM. Si 'estado_bd' es "conflicto", indica las variantes posibles en 'variantes_oem'.
+3) Demanda local en México: "A" (Alta), "M" (Media) o "B" (Baja).
 
-Instrucciones técnicas (no omitas versiones ni acortes datos clave):
-1) Compatibilidad cruzada OEM ("quitar y poner"): Con base en catálogos oficiales de fabricante, manuales o tablas de números de parte OEM (sin foros, blogs, Wikipedia ni NHTSA), indica exactamente con qué otros modelos, años, motorizaciones y versiones es compatible esta pieza sin adaptaciones (plug & play). Si solo aplica a versiones específicas de ${vehicleLabel}, especifícalo con precisión.
-2) Precio justo usado OEM en México: Cotiza únicamente pieza usada original OEM (nunca genérica, alternativa, imitación ni reconstruida). Sondea varias publicaciones en el mercado digital mexicano (no dependas de un solo anuncio) y valida la media contra el 50% del precio de la pieza nueva original OEM.
-3) Demanda local en México: clasifica como "A" (Alta), "M" (Media) o "B" (Baja).
+Datos de entrada:
+${JSON.stringify(inputPayload)}
 
 Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
-{"mode":"update","pieza":"${pieza}","compatibilidad":"otros vehículos, años, motores y versiones exactas compatibles OEM (quitar y poner)","precio_base":0,"demanda":"A|M|B","referencia":"Media MX + ref 50% nueva OEM","fuente":"https://fuente_valida"}`;
+{"mode":"update","trust_db":false,"pieza_verificada":"nombre_oem","estado_bd":"ok|conflicto|sin_dato","conflicto_bd":"","variantes_oem":"","compatibilidad":"otros vehículos, años, motores y versiones exactas compatibles OEM","precio_base":0,"demanda":"A|M|B","referencia":"Media MX + ref 50% nueva OEM","fuente":"https://fuente_valida"}`;
       }
     }
     if (respEl) respEl.value = "";
@@ -17702,26 +17737,56 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
       return;
     }
 
+    const estadoBd = String(parsed.estado_bd || "").trim().toLowerCase();
+    const conflictoBd = String(parsed.conflicto_bd || "").trim();
+    const hasConflict = estadoBd === "conflicto" || Boolean(conflictoBd);
+    const obsEl = document.getElementById("edit-field-observacion");
+
+    const appendObsTag = (tag) => {
+      if (!obsEl || !tag) return;
+      const prev = obsEl.value.trim();
+      if (!prev.includes(tag)) obsEl.value = prev ? `${prev} | ${tag}` : tag;
+    };
+
+    if (hasConflict) {
+      appendObsTag(`[REVISAR ANTES DE PUBLICAR/ENTREGAR - Conflicto BD/OEM]: ${conflictoBd || "La BD difiere de la configuración OEM; validar físicamente"}`);
+    }
+
     if (this.rowGeminiMode === "variant") {
       const variant = String(parsed.variante || parsed.observacion || "").trim();
       if (!variant) {
         if (statusEl) statusEl.textContent = "La respuesta no contiene el campo 'variante'.";
         return;
       }
-      const obsEl = document.getElementById("edit-field-observacion");
-      if (obsEl) {
-        const prev = obsEl.value.trim();
-        const tag = `[Variante OEM]: ${variant}`;
-        obsEl.value = prev.includes(tag) ? prev : (prev ? `${prev} | ${tag}` : tag);
+      appendObsTag(`[Variante OEM verificada]: ${variant}`);
+      if (statusEl) {
+        statusEl.textContent = hasConflict
+          ? `⚠️ Conflicto BD/OEM detectado (${conflictoBd || "revisar antes de entregar"}). Variantes anotadas en Observación.`
+          : "✓ Variante técnica aplicada únicamente a Observación / Falla. Pulsa Guardar Cambios para confirmar.";
       }
-      if (statusEl) statusEl.textContent = "✓ Variante técnica aplicada únicamente a Observación / Falla. Pulsa Guardar Cambios para confirmar.";
       return;
     }
 
     const compat = String(parsed.compatibilidad || "").trim();
+    const variantesOem = String(parsed.variantes_oem || "").trim();
     const newBase = Math.round(Number(parsed.precio_base || parsed.precio || 0));
     const demMap = { A: "Alta", M: "Media", B: "Baja", ALTA: "Alta", MEDIA: "Media", BAJA: "Baja" };
     const demanda = demMap[String(parsed.demanda || "").trim().toUpperCase()] || "";
+
+    if (variantesOem) appendObsTag(`[Variantes OEM]: ${variantesOem}`);
+
+    if (hasConflict) {
+      const applyDraft = confirm(
+        `⚠️ CONFLICTO DETECTADO ENTRE TU INVENTARIO Y LA DOCUMENTACIÓN OEM:\n\n` +
+        `${conflictoBd || "El dato registrado en BD no coincide o tiene variantes incompatibles."}\n\n` +
+        `La pieza quedó marcada en Observación para revisar antes de publicar/entregar.\n` +
+        `¿Deseas aplicar de todas formas los valores sugeridos (${compat ? "compatibilidad" : ""}${newBase > 0 ? `, precio $${newBase.toLocaleString()}` : ""}) como borrador en el formulario?`
+      );
+      if (!applyDraft) {
+        if (statusEl) statusEl.textContent = "⚠️ Conflicto anotado en Observación. No se sobrescribieron precios ni compatibilidad.";
+        return;
+      }
+    }
 
     if (compat) document.getElementById("edit-field-compatibilidad").value = compat;
     if (demanda) document.getElementById("edit-field-demanda").value = demanda;
@@ -17733,7 +17798,11 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
         : Math.max(150, Math.round((newBase * 0.5) / 50) * 50);
       document.getElementById("edit-field-precio-minimo").value = min3a1;
     }
-    if (statusEl) statusEl.textContent = "✓ Datos OEM y precio (3:1 local) cargados en el formulario. Pulsa Guardar Cambios para confirmar.";
+    if (statusEl) {
+      statusEl.textContent = hasConflict
+        ? "⚠️ Borrador aplicado con marca de conflicto. Verifica físicamente y pulsa Guardar Cambios."
+        : "✓ Datos OEM y precio (3:1 local) cargados en el formulario. Pulsa Guardar Cambios para confirmar.";
+    }
   }
 
   refreshEditModalPhotos(partOrId = null) {
