@@ -5956,15 +5956,15 @@ class SalesManager {
   }
 
   // --- EXTRACCIÓN INTELIGENTE DE MARCAS DESDE INVENTARIO Y PATIO ---
-  getAvailableBrands() {
+  getAvailableBrands(businessFilter = null) {
     let parts = window.yonkeDB ? window.yonkeDB.getParts() : [];
     let vehicles = window.yonkeDB ? window.yonkeDB.getVehicles() : [];
 
     // Filtro por negocio en patio compartido si no es "TODOS"
-    if (this.selectedYardBusiness && this.selectedYardBusiness !== "TODOS") {
-      const targetBiz = this.selectedYardBusiness;
-      parts = parts.filter(p => (p.negocio || "FaceCar") === targetBiz);
-      vehicles = vehicles.filter(v => (v.negocio || "FaceCar") === targetBiz);
+    const effectiveBiz = businessFilter !== null ? businessFilter : this.selectedYardBusiness;
+    if (effectiveBiz && effectiveBiz !== "TODOS") {
+      parts = parts.filter(p => (p.negocio || "FaceCar") === effectiveBiz);
+      vehicles = vehicles.filter(v => (v.negocio || "FaceCar") === effectiveBiz);
     }
 
     const knownBrands = [
@@ -12634,11 +12634,20 @@ class ImagesManager {
 
   openCameraModal(partId) {
     this.currentPartId = partId;
-    const part = window.yonkeDB.getPartById(partId);
-    if (!part) return;
-
     const modal = document.getElementById("camera-modal");
     if (!modal) return;
+
+    if (partId === "__NEW_PART__") {
+      const piezaNombre = document.getElementById("edit-field-pieza")?.value.trim() || "Nuevo Registro";
+      const modeloNombre = document.getElementById("edit-field-modelo")?.value.trim() || "";
+      document.getElementById("camera-modal-part-title").textContent = `${piezaNombre}${modeloNombre ? ` (${modeloNombre})` : ""}`;
+      this.renderCurrentPhotosInCameraModal({ fotos: window.appManager?.pendingNewPartPhotos || [] });
+      modal.classList.remove("hidden");
+      return;
+    }
+
+    const part = window.yonkeDB.getPartById(partId);
+    if (!part) return;
 
     document.getElementById("camera-modal-part-title").textContent = `${part.pieza} (${part.vehiculo_origen})`;
     this.renderCurrentPhotosInCameraModal(part);
@@ -12695,6 +12704,24 @@ class ImagesManager {
     const files = input?.files;
     if (!files || files.length === 0 || !this.currentPartId) return;
 
+    if (this.currentPartId === "__NEW_PART__") {
+      if (!window.appManager) return;
+      if (!Array.isArray(window.appManager.pendingNewPartPhotos)) window.appManager.pendingNewPartPhotos = [];
+      for (let i = 0; i < files.length; i++) {
+        try {
+          const compressedBase64 = await this.compressImage(files[i], 800, 0.75);
+          if (compressedBase64) window.appManager.pendingNewPartPhotos.push(compressedBase64);
+        } catch (err) {
+          console.error("Error al procesar imagen:", err);
+        }
+      }
+      if (input) input.value = "";
+      const draftObj = { fotos: window.appManager.pendingNewPartPhotos };
+      this.renderCurrentPhotosInCameraModal(draftObj);
+      window.appManager.refreshEditModalPhotos(draftObj);
+      return;
+    }
+
     const part = window.yonkeDB.getPartById(this.currentPartId);
     if (!part) return;
 
@@ -12750,6 +12777,14 @@ class ImagesManager {
 
   async deletePhoto(index) {
     if (!this.currentPartId) return;
+    if (this.currentPartId === "__NEW_PART__") {
+      if (!Array.isArray(window.appManager?.pendingNewPartPhotos)) return;
+      window.appManager.pendingNewPartPhotos.splice(index, 1);
+      const draftObj = { fotos: window.appManager.pendingNewPartPhotos };
+      this.renderCurrentPhotosInCameraModal(draftObj);
+      window.appManager.refreshEditModalPhotos(draftObj);
+      return;
+    }
     const part = window.yonkeDB.getPartById(this.currentPartId);
     if (!part || !Array.isArray(part.fotos)) return;
 
@@ -16581,7 +16616,16 @@ class AppManager {
         ? "px-2.5 py-1 text-xs font-bold rounded-lg transition bg-blue-600 text-white shadow cursor-pointer"
         : "px-2.5 py-1 text-xs font-bold rounded-lg transition text-slate-600 hover:bg-white cursor-pointer";
     });
-    this.renderInventoryTable();
+    const inPartsStep = !document.getElementById("inventory-parts-step")?.classList.contains("hidden");
+    const inVehicleStep = !document.getElementById("inventory-vehicle-step")?.classList.contains("hidden");
+    this.initializeInventoryFilters();
+    if (inPartsStep && this.inventoryBrand && this.inventoryVehicle) {
+      this.showInventoryParts(this.inventoryBrand, this.inventoryVehicle);
+    } else if (inVehicleStep && this.inventoryBrand) {
+      this.showInventoryVehicles(this.inventoryBrand);
+    } else {
+      this.showInventoryBrands();
+    }
   }
 
   async init() {
@@ -17333,7 +17377,8 @@ class AppManager {
       this.inventoryFiltersInitialized = true;
     }
 
-    const brands = window.salesManager ? window.salesManager.getAvailableBrands() : [];
+    const bizFilter = this.selectedInventoryYardBusiness || "TODOS";
+    const brands = window.salesManager ? window.salesManager.getAvailableBrands(bizFilter) : [];
     brandSelect.replaceChildren(new Option("🏷️ Seleccionar Marca...", ""));
     brands.forEach((brand) => brandSelect.add(new Option(brand, brand)));
     brandSelect.value = brands.includes(this.inventoryBrand) ? this.inventoryBrand : "";
@@ -17415,10 +17460,54 @@ class AppManager {
     });
   }
 
+  _getMeyucaGenerationLabel(vehiculoOrigen, anio) {
+    const rawOrigin = String(vehiculoOrigen || "").trim();
+    const yearMatch = String(anio || "").match(/\b(19\d{2}|20\d{2})\b/) || rawOrigin.match(/\b(19\d{2}|20\d{2})\b/);
+    const yearNum = yearMatch ? Number(yearMatch[1]) : 0;
+    const baseName = rawOrigin.replace(/\b(19\d{2}|20\d{2})\b/g, "").replace(/\s+/g, " ").trim() || "Vehículo";
+    if (!yearNum) return baseName;
+
+    const lower = baseName.toLowerCase();
+    const ranges = [
+      { test: /chevy/, spans: [[1994, 2003, "C1 1994-2003"], [2004, 2008, "C2 2004-2008"], [2009, 2012, "C3 2009-2012"]] },
+      { test: /tsuru/, spans: [[1992, 2017, "B13 1992-2017"]] },
+      { test: /jetta/, spans: [[1993, 1999, "A3 1993-1999"], [1999, 2007, "A4 1999-2007"], [2008, 2015, "Clásico 2008-2015"], [2011, 2018, "A6 2011-2018"]] },
+      { test: /pointer/, spans: [[1998, 2009, "1998-2009"]] },
+      { test: /matiz/, spans: [[2006, 2015, "G2 2006-2015"]] },
+      { test: /aveo/, spans: [[2008, 2018, "T250 2008-2018"], [2019, 2023, "2019-2023"]] },
+      { test: /spark/, spans: [[2011, 2017, "M300 2011-2017"], [2016, 2021, "NG 2016-2021"]] },
+      { test: /corsa/, spans: [[2002, 2008, "C 2002-2008"]] },
+      { test: /sentra/, spans: [[2001, 2006, "B15 2001-2006"], [2007, 2012, "B16 2007-2012"], [2013, 2019, "B17 2013-2019"]] },
+      { test: /versa/, spans: [[2012, 2019, "N17 2012-2019"], [2020, 2025, "N18 2020-2025"]] },
+      { test: /fiesta/, spans: [[2003, 2010, "Mk5 2003-2010"], [2011, 2019, "Mk6 2011-2019"]] },
+      { test: /focus/, spans: [[2000, 2007, "Mk1 2000-2007"], [2008, 2011, "Mk2 2008-2011"], [2012, 2018, "Mk3 2012-2018"]] },
+      { test: /ranger/, spans: [[1998, 2011, "1998-2011"], [2013, 2022, "T6 2013-2022"]] }
+    ];
+    for (const entry of ranges) {
+      if (entry.test.test(lower)) {
+        const hit = entry.spans.find(([start, end]) => yearNum >= start && yearNum <= end);
+        if (hit) return `${baseName} (${hit[2]})`;
+      }
+    }
+    const blockStart = Math.floor(yearNum / 5) * 5;
+    return `${baseName} (${blockStart}-${blockStart + 4})`;
+  }
+
+  _getPartInventoryGroupKey(part) {
+    if (this.selectedInventoryYardBusiness === "Autopartes El Meyuca") {
+      return this._getMeyucaGenerationLabel(part?.vehiculo_origen, part?.anio);
+    }
+    return String(part?.vehiculo_origen || "").trim();
+  }
+
   populateInventoryVehicleDropdown() {
     const select = document.getElementById("inventory-filter-vehiculo");
     if (!select) return;
-    const vehicles = [...new Set((window.yonkeDB ? window.yonkeDB.getParts() : [])
+    let parts = window.yonkeDB ? window.yonkeDB.getParts() : [];
+    if (this.selectedInventoryYardBusiness && this.selectedInventoryYardBusiness !== "TODOS") {
+      parts = parts.filter(p => (p.negocio || "FaceCar") === this.selectedInventoryYardBusiness);
+    }
+    const vehicles = [...new Set(parts
       .filter((part) => {
         const name = String(part.vehiculo_origen || "");
         const normalizedName = this.normalizeInventoryVehicle(name);
@@ -17429,7 +17518,7 @@ class AppManager {
           (normalizedBrand === "volkswagen" && normalizedName.includes("vw"))
         );
       })
-      .map((part) => String(part.vehiculo_origen || "").trim())
+      .map((part) => this._getPartInventoryGroupKey(part))
       .filter(Boolean))].sort();
     select.replaceChildren(new Option("🚗 Seleccionar Vehículo...", ""));
     vehicles.forEach((vehicle) => select.add(new Option(vehicle, vehicle)));
@@ -17447,6 +17536,7 @@ class AppManager {
     if (!box) return;
     box.replaceChildren();
     if (!this.inventoryVehicle) return;
+    if (this.selectedInventoryYardBusiness === "Autopartes El Meyuca") return;
 
     const target = this.normalizeInventoryVehicle(this.inventoryVehicle);
     const vehicle = (window.yonkeDB?.getVehicles?.() || []).find(v => {
@@ -17512,12 +17602,13 @@ class AppManager {
     this.renderInventoryVehicleVin();
 
     const selectedVehicle = this.normalizeInventoryVehicle(this.inventoryVehicle);
-    let parts = window.yonkeDB.getParts().filter(part =>
-      this.normalizeInventoryVehicle(part.vehiculo_origen) === selectedVehicle
-    );
+    let parts = window.yonkeDB.getParts();
     if (this.selectedInventoryYardBusiness && this.selectedInventoryYardBusiness !== "TODOS") {
       parts = parts.filter(p => (p.negocio || "FaceCar") === this.selectedInventoryYardBusiness);
     }
+    parts = parts.filter(part =>
+      this.normalizeInventoryVehicle(this._getPartInventoryGroupKey(part)) === selectedVehicle
+    );
     tableContainer?.classList.toggle("hidden", parts.length === 0);
     emptyState?.classList.toggle("hidden", parts.length > 0);
     if (countEl) countEl.textContent = parts.length
@@ -17630,29 +17721,38 @@ class AppManager {
   }
 
   openNewPartModal() {
-    if (!this.inventoryVehicle) {
-      alert("⚠️ Selecciona primero una marca y un vehículo en Inventario para registrar una pieza nueva.");
-      return;
-    }
-    const existingForVehicle = (window.yonkeDB?.getParts?.() || []).find(p =>
-      this.normalizeInventoryVehicle(p.vehiculo_origen) === this.normalizeInventoryVehicle(this.inventoryVehicle)
-    );
     const activeBiz = (this.selectedInventoryYardBusiness && this.selectedInventoryYardBusiness !== "TODOS")
       ? this.selectedInventoryYardBusiness
       : (window.yonkeDB?.getCurrentBusiness?.() || "FaceCar");
+    const isMeyuca = activeBiz === "Autopartes El Meyuca";
+    if (!this.inventoryVehicle && !isMeyuca) {
+      alert("⚠️ Selecciona primero una marca y un vehículo en Inventario para registrar una pieza nueva.");
+      return;
+    }
 
+    const existingForVehicle = this.inventoryVehicle
+      ? (window.yonkeDB?.getParts?.() || []).find(p =>
+          this.normalizeInventoryVehicle(this._getPartInventoryGroupKey(p)) === this.normalizeInventoryVehicle(this.inventoryVehicle)
+        )
+      : null;
+
+    const cleanVehicleInput = isMeyuca && this.inventoryVehicle
+      ? this.inventoryVehicle.replace(/\s*\([^)]+\)\s*$/, "").trim()
+      : (this.inventoryVehicle || (this.inventoryBrand ? `${this.inventoryBrand} ` : ""));
+
+    this.pendingNewPartPhotos = [];
     document.getElementById("edit-field-id").value = "";
     const titleEl = document.getElementById("edit-modal-title");
     if (titleEl) titleEl.textContent = "Nuevo Registro de Pieza";
     const modalIdEl = document.getElementById("edit-modal-part-id");
-    if (modalIdEl) modalIdEl.textContent = `Vehículo: ${this.inventoryVehicle}`;
+    if (modalIdEl) modalIdEl.textContent = this.inventoryVehicle ? `Vehículo: ${this.inventoryVehicle}` : `Negocio: ${activeBiz}`;
     document.getElementById("edit-recent-update-alert")?.classList.add("hidden");
     document.getElementById("edit-row-ai-actions")?.classList.add("hidden");
     document.getElementById("edit-row-gemini-panel")?.classList.add("hidden");
 
     document.getElementById("edit-field-pieza").value = "";
-    document.getElementById("edit-field-modelo").value = this.inventoryVehicle;
-    document.getElementById("edit-field-anio").value = existingForVehicle?.anio || "";
+    document.getElementById("edit-field-modelo").value = cleanVehicleInput;
+    document.getElementById("edit-field-anio").value = isMeyuca ? "" : (existingForVehicle?.anio || "");
     document.getElementById("edit-field-estado").value = "En existencia";
     document.getElementById("edit-field-demanda").value = "";
     document.getElementById("edit-field-cantidad").value = 1;
@@ -17665,7 +17765,7 @@ class AppManager {
     document.getElementById("edit-field-observacion").value = "";
     const negocioSelect = document.getElementById("edit-field-negocio");
     if (negocioSelect) negocioSelect.value = activeBiz;
-    this.refreshEditModalPhotos(null);
+    this.refreshEditModalPhotos({ fotos: [] });
 
     document.getElementById("edit-part-modal")?.classList.remove("hidden");
     document.getElementById("edit-field-pieza")?.focus();
@@ -17961,9 +18061,9 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
   }
 
   openEditPartPhotoModal() {
+    if (!window.imagesManager) return;
     const id = document.getElementById("edit-field-id")?.value;
-    if (!id || !window.imagesManager) return;
-    window.imagesManager.openCameraModal(id);
+    window.imagesManager.openCameraModal(id || "__NEW_PART__");
   }
 
   closeEditModal() {
@@ -17997,9 +18097,15 @@ Devuelve únicamente JSON válido en 1 línea (sin bloques Markdown):
       const nextId = typeof window.yonkeDB.getNextPartNumericId === "function"
         ? await window.yonkeDB.getNextPartNumericId()
         : Date.now();
-      const created = window.yonkeDB.addPart({ id: nextId, ...updatedData });
+      const created = window.yonkeDB.addPart({
+        id: nextId,
+        ...updatedData,
+        fotos: Array.isArray(this.pendingNewPartPhotos) ? [...this.pendingNewPartPhotos] : []
+      });
+      this.pendingNewPartPhotos = [];
       try { if (created?._cloudSave) await created._cloudSave; } catch (_) {}
       this.closeEditModal();
+      this.initializeInventoryFilters();
       this.renderInventoryTable();
       if (window.salesManager) window.salesManager.renderPartsGrid();
       if (window.dashboardManager) window.dashboardManager.updateUI();
