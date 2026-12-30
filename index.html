@@ -942,7 +942,16 @@
           <!-- COLUMNA IZQUIERDA: GALERÍA DE FOTOS ESTILO MERCADO LIBRE CON ZOOM Y SLIDER -->
           <div class="lg:col-span-7 flex flex-col items-center">
             
-            <div class="relative w-full bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-2 flex items-center justify-center min-h-[320px] sm:min-h-[420px] max-h-[460px] shadow-inner group">
+            <div id="ml-main-photo-stage" class="relative w-full bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden p-2 flex items-center justify-center min-h-[320px] sm:min-h-[420px] max-h-[460px] shadow-inner group touch-pan-y">
+              <!-- Flecha anterior -->
+              <button
+                id="ml-prev-photo-btn"
+                type="button"
+                onclick="event.stopPropagation(); window.salesManager.stepPhoto(-1)"
+                class="hidden absolute left-2 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white font-bold text-xl flex items-center justify-center shadow-md cursor-pointer transition active:scale-95"
+                aria-label="Foto anterior"
+              >❮</button>
+
               <!-- Foto Principal (Clic para Zoom Fullscreen) -->
               <img 
                 id="ml-main-photo" 
@@ -951,6 +960,15 @@
                 onclick="window.salesManager.openZoomModal()"
                 class="w-full h-full object-contain rounded-xl cursor-zoom-in transition-transform duration-300 hover:scale-105"
               />
+
+              <!-- Flecha siguiente -->
+              <button
+                id="ml-next-photo-btn"
+                type="button"
+                onclick="event.stopPropagation(); window.salesManager.stepPhoto(1)"
+                class="hidden absolute right-2 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-black/55 hover:bg-black/80 text-white font-bold text-xl flex items-center justify-center shadow-md cursor-pointer transition active:scale-95"
+                aria-label="Foto siguiente"
+              >❯</button>
               
               <!-- Placeholder cuando no hay fotos -->
               <div id="ml-no-photo-placeholder" class="hidden flex flex-col items-center justify-center text-slate-400 py-16">
@@ -6238,6 +6256,7 @@ class SalesManager {
     const part = window.yonkeDB.getPartById(partId);
     if (!part) return;
 
+    this.selectedPartId = part.id;
     this.setSalesStep("detail");
 
     this.activePhotoIndex = 0;
@@ -6368,10 +6387,20 @@ class SalesManager {
     if (photos.length === 0) {
       mainImgEl.src = "";
       mainImgEl.classList.add("hidden");
+      document.getElementById("ml-prev-photo-btn")?.classList.add("hidden");
+      document.getElementById("ml-next-photo-btn")?.classList.add("hidden");
       document.getElementById("ml-no-photo-placeholder")?.classList.remove("hidden");
       thumbContainer.innerHTML = `<span class="text-[11px] text-slate-400">Sin fotografías cargadas. Agrega fotos desde "Editar Datos" en Inventario.</span>`;
       if (photoCounterEl) photoCounterEl.textContent = "Sin fotos";
       return;
+    }
+
+    this._bindGallerySwipe();
+    const showNav = photos.length > 1;
+    document.getElementById("ml-prev-photo-btn")?.classList.toggle("hidden", !showNav);
+    document.getElementById("ml-next-photo-btn")?.classList.toggle("hidden", !showNav);
+    if (this.activePhotoIndex < 0 || this.activePhotoIndex >= photos.length) {
+      this.activePhotoIndex = 0;
     }
 
     document.getElementById("ml-no-photo-placeholder")?.classList.add("hidden");
@@ -6403,11 +6432,60 @@ class SalesManager {
     });
   }
 
+  _bindGallerySwipe() {
+    if (this._gallerySwipeBound) return;
+    this._gallerySwipeBound = true;
+    const attachSwipe = (el, onPrev, onNext) => {
+      if (!el) return;
+      let startX = 0;
+      let startY = 0;
+      el.addEventListener("touchstart", e => {
+        if (e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+      }, { passive: true });
+      el.addEventListener("touchend", e => {
+        if (!e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+          if (dx < 0) onNext();
+          else onPrev();
+        }
+      }, { passive: true });
+    };
+    attachSwipe(document.getElementById("ml-main-photo-stage"), () => this.stepPhoto(-1), () => this.stepPhoto(1));
+    attachSwipe(document.getElementById("sales-photo-zoom-modal"), () => this.zoomNextPhoto(-1), () => this.zoomNextPhoto(1));
+
+    document.addEventListener("keydown", e => {
+      const zoomModal = document.getElementById("sales-photo-zoom-modal");
+      const detailView = document.getElementById("sales-product-detail-view");
+      const zoomOpen = zoomModal && !zoomModal.classList.contains("hidden");
+      const detailOpen = detailView && !detailView.classList.contains("hidden");
+      if (!zoomOpen && !detailOpen) return;
+      if (e.key === "ArrowLeft") {
+        if (zoomOpen) this.zoomNextPhoto(-1);
+        else this.stepPhoto(-1);
+      } else if (e.key === "ArrowRight") {
+        if (zoomOpen) this.zoomNextPhoto(1);
+        else this.stepPhoto(1);
+      }
+    });
+  }
+
+  stepPhoto(delta) {
+    const part = window.yonkeDB.getPartById(this.selectedPartId);
+    const photos = this._getOwnPartPhotos(part);
+    if (!photos.length) return;
+    const nextIdx = (this.activePhotoIndex + delta + photos.length) % photos.length;
+    this.setActivePhoto(nextIdx);
+  }
+
   setActivePhoto(index) {
     const part = window.yonkeDB.getPartById(this.selectedPartId);
-    if (!part || !part.fotos || !part.fotos[index]) return;
+    const photos = this._getOwnPartPhotos(part);
+    if (!photos.length || !photos[index]) return;
     this.activePhotoIndex = index;
-    const photos = part.fotos;
 
     const mainImgEl = document.getElementById("ml-main-photo");
     const photoCounterEl = document.getElementById("ml-photo-counter");
@@ -6422,7 +6500,8 @@ class SalesManager {
   // --- MODAL DE ZOOM FULLSCREEN ESTILO MERCADO LIBRE ---
   openZoomModal() {
     const part = window.yonkeDB.getPartById(this.selectedPartId);
-    if (!part || !part.fotos || part.fotos.length === 0) return;
+    const photos = this._getOwnPartPhotos(part);
+    if (!photos.length) return;
 
     const modal = document.getElementById("sales-photo-zoom-modal");
     const zoomImg = document.getElementById("sales-zoom-modal-img");
@@ -6432,9 +6511,9 @@ class SalesManager {
 
     this.photoZoomLevel = 1;
     zoomImg.style.transform = `scale(${this.photoZoomLevel})`;
-    zoomImg.src = part.fotos[this.activePhotoIndex];
+    zoomImg.src = photos[this.activePhotoIndex] || photos[0];
 
-    if (counter) counter.textContent = `${this.activePhotoIndex + 1} / ${part.fotos.length}`;
+    if (counter) counter.textContent = `${this.activePhotoIndex + 1} / ${photos.length}`;
     modal.classList.remove("hidden");
   }
 
@@ -6445,9 +6524,10 @@ class SalesManager {
 
   zoomNextPhoto(delta) {
     const part = window.yonkeDB.getPartById(this.selectedPartId);
-    if (!part || !part.fotos || part.fotos.length === 0) return;
+    const photos = this._getOwnPartPhotos(part);
+    if (!photos.length) return;
 
-    this.activePhotoIndex = (this.activePhotoIndex + delta + part.fotos.length) % part.fotos.length;
+    this.activePhotoIndex = (this.activePhotoIndex + delta + photos.length) % photos.length;
     this.photoZoomLevel = 1;
 
     const zoomImg = document.getElementById("sales-zoom-modal-img");
@@ -6455,9 +6535,9 @@ class SalesManager {
 
     if (zoomImg) {
       zoomImg.style.transform = "scale(1)";
-      zoomImg.src = part.fotos[this.activePhotoIndex];
+      zoomImg.src = photos[this.activePhotoIndex];
     }
-    if (counter) counter.textContent = `${this.activePhotoIndex + 1} / ${part.fotos.length}`;
+    if (counter) counter.textContent = `${this.activePhotoIndex + 1} / ${photos.length}`;
 
     // Sincronizar galería principal
     this.setActivePhoto(this.activePhotoIndex);
