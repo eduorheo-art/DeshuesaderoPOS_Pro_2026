@@ -2170,6 +2170,7 @@
             ← Volver a Vehículos
           </button>
           <span id="inventory-parts-title" class="text-sm font-black text-slate-700"></span>
+          <div id="inventory-vehicle-vin-box" class="flex items-center gap-2 flex-wrap"></div>
           <span id="full-inventory-count" class="text-xs text-slate-500"></span>
         </div>
 
@@ -4335,6 +4336,7 @@ class YonkeDB {
             negocio: vehBiz
           };
         });
+        this.sanitizeGenericVehicleVins().catch(() => {});
 
         this.sales = salesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
         this.expenses = expensesRes.data.map(row => ({ ...row, owner_id: this.ownerId, negocio: myBiz }));
@@ -4415,6 +4417,65 @@ class YonkeDB {
   }
 
   // --- VEHÍCULOS ---
+  async sanitizeGenericVehicleVins() {
+    if (!Array.isArray(this.vehicles) || !this.vehicles.length) return;
+    const isValidVin = v => /^[A-HJ-NPR-Z0-9]{17}$/.test(v) && !/(00000|11111|12345|XXXXX|TEST|DEMO|GENERICO)/i.test(v);
+    const toClear = [];
+    this.vehicles.forEach(v => {
+      const modelLower = String(v.modelo || "").toLowerCase();
+      if (/matiz/.test(modelLower)) return; // Conservar siempre el VIN del Matiz
+      const cleanVin = String(v.vin || "").replace(/[\s-]/g, "").toUpperCase();
+      if (!cleanVin) return;
+      if (!isValidVin(cleanVin)) {
+        v.vin = "";
+        toClear.push(v);
+      }
+    });
+    if (!toClear.length) return;
+    this.persist();
+    if (window.yonkeSupabaseClient && navigator.onLine) {
+      for (const v of toClear) {
+        try {
+          await window.yonkeSupabaseClient.from("yonke_vehicles").update({ vin: "" }).eq("id", v.id);
+        } catch (_) {}
+      }
+    }
+  }
+
+  async saveVehicleVin(vehicleName, rawVin) {
+    const cleanVin = String(rawVin || "").replace(/[\s-]/g, "").toUpperCase();
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(cleanVin) || /(00000|11111|12345|XXXXX|TEST|DEMO|GENERICO)/i.test(cleanVin)) {
+      throw new Error("El VIN debe tener exactamente 17 caracteres alfanuméricos válidos (sin I, O, Q ni genéricos).");
+    }
+    const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const target = norm(vehicleName);
+    let match = this.vehicles.find(v => {
+      const m = norm(v.modelo || "");
+      return m && target && (m === target || m.includes(target) || target.includes(m));
+    });
+    if (match) {
+      match.vin = cleanVin;
+      this.persist();
+      if (window.yonkeSupabaseClient && navigator.onLine) {
+        const { error } = await window.yonkeSupabaseClient
+          .from("yonke_vehicles")
+          .update({ vin: cleanVin })
+          .eq("id", match.id);
+        if (error) throw error;
+      }
+      return match;
+    }
+    const created = this.addVehicle({
+      modelo: vehicleName,
+      anio: "",
+      costo: 0,
+      vin: cleanVin,
+      notas: "VIN registrado desde Inventario General"
+    });
+    if (created?._cloudSave) await created._cloudSave;
+    return created;
+  }
+
   getVehicles() {
     return [...this.vehicles];
   }
@@ -17381,6 +17442,57 @@ class AppManager {
     return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
+  renderInventoryVehicleVin() {
+    const box = document.getElementById("inventory-vehicle-vin-box");
+    if (!box) return;
+    box.replaceChildren();
+    if (!this.inventoryVehicle) return;
+
+    const target = this.normalizeInventoryVehicle(this.inventoryVehicle);
+    const vehicle = (window.yonkeDB?.getVehicles?.() || []).find(v => {
+      const m = this.normalizeInventoryVehicle(v.modelo || "");
+      return m && target && (m === target || m.includes(target) || target.includes(m));
+    });
+    const vin = String(vehicle?.vin || "").trim().toUpperCase();
+    const isMatiz = /matiz/i.test(this.inventoryVehicle);
+    const isValidVin = /^[A-HJ-NPR-Z0-9]{17}$/.test(vin) && (isMatiz || !/(00000|11111|12345|XXXXX|TEST|DEMO|GENERICO)/i.test(vin));
+
+    if (isValidVin) {
+      const badge = document.createElement("span");
+      badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 font-mono text-xs font-bold border border-slate-700 select-all";
+      badge.title = "VIN registrado (solo lectura)";
+      badge.textContent = `VIN: ${vin}`;
+      box.append(badge);
+      return;
+    }
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "inventory-vehicle-vin-input";
+    input.maxLength = 17;
+    input.placeholder = "Capturar VIN (17 caracteres)...";
+    input.className = "px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-slate-900 font-mono text-xs uppercase w-52 focus:ring-2 focus:ring-amber-500 outline-none";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Guardar VIN";
+    btn.className = "px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition";
+    btn.addEventListener("click", () => this.saveInventoryVehicleVin());
+
+    box.append(input, btn);
+  }
+
+  async saveInventoryVehicleVin() {
+    const input = document.getElementById("inventory-vehicle-vin-input");
+    if (!input || !this.inventoryVehicle || !window.yonkeDB) return;
+    try {
+      await window.yonkeDB.saveVehicleVin(this.inventoryVehicle, input.value);
+      this.renderInventoryVehicleVin();
+    } catch (err) {
+      alert(`⚠️ ${err.message || err}`);
+    }
+  }
+
   renderInventoryTable() {
     const tbody = document.getElementById("full-inventory-tbody");
     const countEl = document.getElementById("full-inventory-count");
@@ -17393,9 +17505,11 @@ class AppManager {
       tableContainer?.classList.add("hidden");
       emptyState?.classList.remove("hidden");
       if (countEl) countEl.textContent = "Seleccione marca y vehículo para mostrar inventario";
+      this.renderInventoryVehicleVin();
       this.selectedPartIdForEdit = null;
       return;
     }
+    this.renderInventoryVehicleVin();
 
     const selectedVehicle = this.normalizeInventoryVehicle(this.inventoryVehicle);
     let parts = window.yonkeDB.getParts().filter(part =>
@@ -17630,6 +17744,11 @@ class AppManager {
     });
     const vin = String(vehicleRecord?.vin || "").trim() || "no_registrado";
     const vehicleLabel = [vehiculo, anio].filter(Boolean).join(" ");
+    const isJettaA4 = /jetta/i.test(vehiculo) && /\ba4\b/i.test(vehiculo);
+    const jettaA4Note = isJettaA4
+      ? "CONSIDERACIÓN ESPECIAL JETTA A4: A este vehículo le reemplazaron el motor y transmisión manual originales por un motor 1.8L y transmisión manual de 4 velocidades de la generación anterior (A3/Mk3). Lo único que conserva original de fábrica es la suspensión delantera y trasera, carrocería e interiores. Toma esto en cuenta al validar tren motriz vs suspensión/carrocería/interiores."
+      : "";
+    const combinedObs = [obsBd, jettaA4Note].filter(Boolean).join(" | ") || "ninguna";
 
     const inputPayload = {
       identidad_dura: {
@@ -17638,7 +17757,7 @@ class AppManager {
         vin,
         mercado: "Mexico"
       },
-      observaciones_patio: obsBd || "ninguna",
+      observaciones_patio: combinedObs,
       db_unverified_snapshot: {
         trust_db: false,
         pieza_bd: pieza,
