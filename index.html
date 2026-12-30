@@ -5186,16 +5186,13 @@ class YonkeDB {
 
   // --- FINANZAS Y CAJAS ---
   getFinancesSummary() {
-    const CASHBOX_CUTOFF_DATE = "2026-12-29";
-    const CASHBOX_CUTOFF_TS = Date.parse("2026-12-30T04:00:00.000Z");
+    const CASHBOX_CUTOFF_DATE = "2026-12-30";
+    const CASHBOX_CUTOFF_TS = Date.parse("2026-12-30T04:08:00.000Z");
     const isAfterCutoff = (dateStr, updatedAt) => {
+      const ts = Date.parse(updatedAt || 0) || 0;
+      if (ts > 0) return ts >= CASHBOX_CUTOFF_TS;
       const d = String(dateStr || "").slice(0, 10);
-      if (d > CASHBOX_CUTOFF_DATE) return true;
-      if (d === CASHBOX_CUTOFF_DATE) {
-        const ts = Date.parse(updatedAt || 0) || 0;
-        return ts >= CASHBOX_CUTOFF_TS;
-      }
-      return false;
+      return d > CASHBOX_CUTOFF_DATE;
     };
 
     let totalVendido = 0;
