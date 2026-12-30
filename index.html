@@ -2101,7 +2101,7 @@
             id="inv-yard-btn-all" 
             data-inv-yard="TODOS"
             onclick="window.appManager.setInventoryYardFilter('TODOS')" 
-            class="px-2.5 py-1 text-xs font-bold rounded-lg transition text-slate-600 hover:bg-white cursor-pointer"
+            class="px-2.5 py-1 text-xs font-bold rounded-lg transition bg-blue-600 text-white shadow cursor-pointer"
             title="Ver catálogo completo del patio compartido"
           >
             Todo el Patio
@@ -2111,7 +2111,7 @@
             id="inv-yard-btn-facecar" 
             data-inv-yard="FaceCar"
             onclick="window.appManager.setInventoryYardFilter('FaceCar')" 
-            class="px-2.5 py-1 text-xs font-bold rounded-lg transition bg-blue-600 text-white shadow cursor-pointer"
+            class="px-2.5 py-1 text-xs font-bold rounded-lg transition text-slate-600 hover:bg-white cursor-pointer"
             title="Ver únicamente inventario de FaceCar"
           >
             FaceCar
@@ -4443,8 +4443,10 @@ class YonkeDB {
   }
 
   async saveVehicleVin(vehicleName, rawVin) {
-    const cleanVin = String(rawVin || "").replace(/[\s-]/g, "").toUpperCase();
-    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(cleanVin) || /(00000|11111|12345|XXXXX|TEST|DEMO|GENERICO)/i.test(cleanVin)) {
+    const rawTrim = String(rawVin || "").trim().toUpperCase();
+    const isNoVin = rawTrim === "NO_APLICA";
+    const cleanVin = isNoVin ? "NO_APLICA" : rawTrim.replace(/[\s-]/g, "");
+    if (!isNoVin && (!/^[A-HJ-NPR-Z0-9]{17}$/.test(cleanVin) || /(00000|11111|12345|XXXXX|TEST|DEMO|GENERICO)/i.test(cleanVin))) {
       throw new Error("El VIN debe tener exactamente 17 caracteres alfanuméricos válidos (sin I, O, Q ni genéricos).");
     }
     const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -5660,13 +5662,12 @@ class SalesManager {
     this.activePhotoIndex = 0;
     this.photoZoomLevel = 1;
     this.pendingLowPriceSale = null;
-    this.selectedYardBusiness = "FaceCar";
+    this.selectedYardBusiness = "TODOS";
     this.currentSalesStep = "brands";
   }
 
   init() {
-    const curBiz = window.yonkeDB ? window.yonkeDB.getCurrentBusiness() : "FaceCar";
-    this.selectedYardBusiness = curBiz;
+    this.selectedYardBusiness = "TODOS";
     this.updateYardFilterButtonsUI();
     this.populateMarcaDropdown();
     this.attachEventListeners();
@@ -17489,8 +17490,7 @@ class AppManager {
         if (hit) return `${baseName} (${hit[2]})`;
       }
     }
-    const blockStart = Math.floor(yearNum / 5) * 5;
-    return `${baseName} (${blockStart}-${blockStart + 4})`;
+    return baseName;
   }
 
   _getPartInventoryGroupKey(part) {
@@ -17531,12 +17531,11 @@ class AppManager {
     return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   }
 
-  renderInventoryVehicleVin() {
+  renderInventoryVehicleVin(forceInput = false) {
     const box = document.getElementById("inventory-vehicle-vin-box");
     if (!box) return;
     box.replaceChildren();
     if (!this.inventoryVehicle) return;
-    if (this.selectedInventoryYardBusiness === "Autopartes El Meyuca") return;
 
     const target = this.normalizeInventoryVehicle(this.inventoryVehicle);
     const vehicle = (window.yonkeDB?.getVehicles?.() || []).find(v => {
@@ -17556,6 +17555,19 @@ class AppManager {
       return;
     }
 
+    if (vin === "NO_APLICA" && !forceInput) {
+      const badge = document.createElement("span");
+      badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 text-xs font-bold border border-amber-200";
+      badge.textContent = "Piezas sueltas (sin VIN)";
+      const switchBtn = document.createElement("button");
+      switchBtn.type = "button";
+      switchBtn.textContent = "Capturar VIN";
+      switchBtn.className = "px-2 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer";
+      switchBtn.addEventListener("click", () => this.renderInventoryVehicleVin(true));
+      box.append(badge, switchBtn);
+      return;
+    }
+
     const input = document.createElement("input");
     input.type = "text";
     input.id = "inventory-vehicle-vin-input";
@@ -17569,14 +17581,22 @@ class AppManager {
     btn.className = "px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition";
     btn.addEventListener("click", () => this.saveInventoryVehicleVin());
 
-    box.append(input, btn);
+    const noApplyBtn = document.createElement("button");
+    noApplyBtn.type = "button";
+    noApplyBtn.textContent = "No aplica (piezas sueltas)";
+    noApplyBtn.className = "px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300 cursor-pointer transition";
+    noApplyBtn.addEventListener("click", () => this.saveInventoryVehicleVin("NO_APLICA"));
+
+    box.append(input, btn, noApplyBtn);
   }
 
-  async saveInventoryVehicleVin() {
-    const input = document.getElementById("inventory-vehicle-vin-input");
-    if (!input || !this.inventoryVehicle || !window.yonkeDB) return;
+  async saveInventoryVehicleVin(overrideVin = null) {
+    if (!this.inventoryVehicle || !window.yonkeDB) return;
+    const rawVal = overrideVin !== null
+      ? overrideVin
+      : (document.getElementById("inventory-vehicle-vin-input")?.value || "");
     try {
-      await window.yonkeDB.saveVehicleVin(this.inventoryVehicle, input.value);
+      await window.yonkeDB.saveVehicleVin(this.inventoryVehicle, rawVal);
       this.renderInventoryVehicleVin();
     } catch (err) {
       alert(`⚠️ ${err.message || err}`);
