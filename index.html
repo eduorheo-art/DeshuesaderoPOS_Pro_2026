@@ -3903,11 +3903,16 @@ async function requireYonkeAuth(client) {
       submit.disabled = true;
       setMessage("");
       try {
+        const isPublicHttp = /^https:\/\//i.test(location.origin) && !/localhost|127\.0\.0\.1/i.test(location.hostname);
+        const redirectUrl = isPublicHttp ? `${location.origin}${location.pathname}` : "https://eduorheo-art.github.io/DeshuesaderoPOS_Pro_2026/";
         const result = registering
           ? await client.auth.signUp({
               email: email.value.trim(),
               password: password.value,
-              options: { data: { company_name: companyName.value.trim() } }
+              options: {
+                data: { company_name: companyName.value.trim() },
+                emailRedirectTo: redirectUrl
+              }
             })
           : await client.auth.signInWithPassword({ email: email.value.trim(), password: password.value });
         if (result.error) throw result.error;
@@ -3949,10 +3954,12 @@ async function requireYonkeAuth(client) {
       resend.disabled = true;
       setMessage("");
       try {
+        const isPublicHttp = /^https:\/\//i.test(location.origin) && !/localhost|127\.0\.0\.1/i.test(location.hostname);
+        const redirectUrl = isPublicHttp ? `${location.origin}${location.pathname}` : "https://eduorheo-art.github.io/DeshuesaderoPOS_Pro_2026/";
         const { error: resendError } = await client.auth.resend({
           type: "signup",
           email: email.value.trim(),
-          options: { emailRedirectTo: `${location.origin}${location.pathname}` }
+          options: { emailRedirectTo: redirectUrl }
         });
         if (resendError) throw resendError;
         setMessage("Si la cuenta necesita confirmación, Supabase enviará un nuevo enlace. Revisa también spam.");
