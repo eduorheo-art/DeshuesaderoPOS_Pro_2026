@@ -2128,47 +2128,20 @@
           </button>
         </div>
 
-        <!-- Botones contextuales paso 1/2: siempre visibles -->
+        <!-- Botones contextuales paso 1/2/3: solo Nuevo Registro -->
         <div class="flex flex-wrap items-center gap-2">
           <button 
-            onclick="window.aiRegisterManager.openModal()"
-            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5"
-            title="Leer códigos impresos localmente y confirmar los datos antes de guardar"
+            id="inv-new-part-btn"
+            type="button"
+            onclick="window.appManager.openNewPartModal()"
+            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+            title="Registrar una pieza nueva para el vehículo seleccionado"
           >
-            <span>📸</span>
-            <span>+ Registrar con OCR local</span>
+            <span>➕</span>
+            <span>Nuevo Registro</span>
           </button>
         </div>
-        <!-- Botones contextuales paso 3 (tabla de piezas): ocultos hasta seleccionar vehículo -->
-        <div id="inv-parts-action-btns" class="hidden flex flex-wrap items-center gap-2">
-          <button 
-            id="edit-selected-row-btn"
-            onclick="window.appManager.openEditModalForSelected()"
-            class="px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Selecciona una fila de la tabla y haz clic para editar sus datos"
-          >
-            <span>✏️</span>
-            <span>Editar Datos</span>
-          </button>
-          <button 
-            id="ai-batch-pricing-btn"
-            onclick="window.aiPriceUpdaterManager.openUpdateOptions()"
-            class="non-ai-action px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Elegir actualización de compatibilidad OEM o precio de mercado"
-          >
-            <span>📊</span>
-            <span>Actualización</span>
-          </button>
-          <button 
-            id="ai-variants-updater-btn"
-            onclick="window.aiPriceUpdaterManager.openVariantsModal()"
-            class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
-            title="Generar prompt para Gemini y actualizar variantes técnicas del vehículo activo"
-          >
-            <span>🔍</span>
-            <span>Consultar variantes</span>
-          </button>
-        </div>
+        <div id="inv-parts-action-btns" class="hidden"></div>
       </div>
 
       <!-- Paso 1: Marcas -->
@@ -2549,18 +2522,58 @@
   <div id="inventory-update-check-status" role="status" aria-live="polite" class="hidden fixed bottom-5 right-5 z-[80] max-w-sm rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-xl"></div>
 
 
-  <!-- 0. MODAL: EDITAR FILA COMPLETA DE PIEZA -->
+  <!-- 0. MODAL: EDITAR FILA COMPLETA DE PIEZA / NUEVO REGISTRO -->
   <div id="edit-part-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
         <div>
-          <h3 class="text-base font-bold">Editar Fila Completa de Pieza</h3>
+          <h3 id="edit-modal-title" class="text-base font-bold">Editar Fila Completa de Pieza</h3>
           <p id="edit-modal-part-id" class="text-xs text-slate-400 font-mono"></p>
         </div>
-        <button onclick="window.appManager.closeEditModal()" class="text-slate-400 hover:text-white text-lg font-bold">✕</button>
+        <button type="button" onclick="window.appManager.closeEditModal()" class="text-slate-400 hover:text-white text-lg font-bold cursor-pointer">✕</button>
       </div>
       <form id="edit-part-form" onsubmit="window.appManager.saveEditedPart(event)" class="p-6 space-y-4 overflow-y-auto">
         <input type="hidden" id="edit-field-id" />
+        <div id="edit-recent-update-alert" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900"></div>
+
+        <div id="edit-row-ai-actions" class="hidden flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <span class="text-[11px] font-bold text-slate-600 mr-auto">Asistente Gemini para esta fila:</span>
+          <button
+            type="button"
+            onclick="window.appManager.openRowGeminiHelper('update')"
+            class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>📊</span>
+            <span>Actualización</span>
+          </button>
+          <button
+            type="button"
+            onclick="window.appManager.openRowGeminiHelper('variant')"
+            class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+          >
+            <span>🔍</span>
+            <span>Consultar Variante</span>
+          </button>
+        </div>
+
+        <div id="edit-row-gemini-panel" class="hidden p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span id="edit-row-gemini-title" class="font-black text-indigo-950">Prompt para Gemini</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="window.appManager.copyRowGeminiPrompt()" class="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg cursor-pointer">Copiar prompt</button>
+              <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold rounded-lg">Abrir Gemini</a>
+              <button type="button" onclick="document.getElementById('edit-row-gemini-panel')?.classList.add('hidden')" class="px-2 py-1 text-slate-500 hover:text-slate-800 font-bold">✕</button>
+            </div>
+          </div>
+          <textarea id="edit-row-gemini-prompt" rows="3" readonly class="w-full p-2 text-[11px] font-mono bg-white border border-slate-300 rounded-lg text-slate-800"></textarea>
+          <textarea id="edit-row-gemini-response" rows="3" placeholder="Pega aquí la respuesta JSON de Gemini..." class="w-full p-2 text-[11px] font-mono bg-white border border-slate-300 rounded-lg text-slate-800"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <input type="file" accept=".json,.txt,application/json,text/plain" onchange="window.appManager.loadRowGeminiFile(event)" class="text-[11px] text-slate-600" />
+            <button type="button" onclick="window.appManager.applyRowGeminiResponse()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg cursor-pointer">Validar y llenar campos</button>
+          </div>
+          <p id="edit-row-gemini-status" class="text-[11px] font-semibold text-slate-700"></p>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="sm:col-span-2">
             <label class="block text-xs font-bold text-slate-700 mb-1">Nombre de la Pieza</label>
@@ -2585,7 +2598,8 @@
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1">Demanda</label>
-            <select id="edit-field-demanda" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-none">
+            <select id="edit-field-demanda" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-none">
+              <option value="">Sin especificar...</option>
               <option value="Alta">Alta</option>
               <option value="Media">Media</option>
               <option value="Baja">Baja</option>
@@ -17501,25 +17515,84 @@ class AppManager {
     this.selectedPartIdForEdit = partId;
   }
 
+  openNewPartModal() {
+    if (!this.inventoryVehicle) {
+      alert("⚠️ Selecciona primero una marca y un vehículo en Inventario para registrar una pieza nueva.");
+      return;
+    }
+    const existingForVehicle = (window.yonkeDB?.getParts?.() || []).find(p =>
+      this.normalizeInventoryVehicle(p.vehiculo_origen) === this.normalizeInventoryVehicle(this.inventoryVehicle)
+    );
+    const activeBiz = (this.selectedInventoryYardBusiness && this.selectedInventoryYardBusiness !== "TODOS")
+      ? this.selectedInventoryYardBusiness
+      : (window.yonkeDB?.getCurrentBusiness?.() || "FaceCar");
+
+    document.getElementById("edit-field-id").value = "";
+    const titleEl = document.getElementById("edit-modal-title");
+    if (titleEl) titleEl.textContent = "Nuevo Registro de Pieza";
+    const modalIdEl = document.getElementById("edit-modal-part-id");
+    if (modalIdEl) modalIdEl.textContent = `Vehículo: ${this.inventoryVehicle}`;
+    document.getElementById("edit-recent-update-alert")?.classList.add("hidden");
+    document.getElementById("edit-row-ai-actions")?.classList.add("hidden");
+    document.getElementById("edit-row-gemini-panel")?.classList.add("hidden");
+
+    document.getElementById("edit-field-pieza").value = "";
+    document.getElementById("edit-field-modelo").value = this.inventoryVehicle;
+    document.getElementById("edit-field-anio").value = existingForVehicle?.anio || "";
+    document.getElementById("edit-field-estado").value = "En existencia";
+    document.getElementById("edit-field-demanda").value = "";
+    document.getElementById("edit-field-cantidad").value = 1;
+    document.getElementById("edit-field-precio-base").value = "";
+    document.getElementById("edit-field-precio-minimo").value = "";
+    document.getElementById("edit-field-costo-mercancia").value = "";
+    document.getElementById("edit-field-venta-final").value = "";
+    document.getElementById("edit-field-fecha-venta").value = "";
+    document.getElementById("edit-field-compatibilidad").value = "";
+    document.getElementById("edit-field-observacion").value = "";
+    const negocioSelect = document.getElementById("edit-field-negocio");
+    if (negocioSelect) negocioSelect.value = activeBiz;
+    this.refreshEditModalPhotos(null);
+
+    document.getElementById("edit-part-modal")?.classList.remove("hidden");
+    document.getElementById("edit-field-pieza")?.focus();
+  }
+
   openEditModalForSelected() {
     const partId = this.selectedPartIdForEdit;
     if (!partId) {
-      alert("⚠️ Haz clic sobre una fila de la tabla para seleccionarla antes de editar.");
+      alert("⚠️ Haz doble clic sobre una fila de la tabla para editarla.");
       return;
     }
     const part = window.yonkeDB.getPartById(partId);
     if (!part) { alert("No se encontró la pieza."); return; }
 
     document.getElementById("edit-field-id").value = part.id;
+    const titleEl = document.getElementById("edit-modal-title");
+    if (titleEl) titleEl.textContent = "Editar Fila Completa de Pieza";
     const modalIdEl = document.getElementById("edit-modal-part-id");
     if (modalIdEl) modalIdEl.textContent = `ID: ${part.id}`;
+
+    const recentAlert = document.getElementById("edit-recent-update-alert");
+    const updatedTs = Date.parse(part.updated_at || 0) || 0;
+    const isRecent = updatedTs > 0 && (Date.now() - updatedTs) <= (7 * 24 * 60 * 60 * 1000);
+    if (recentAlert) {
+      if (isRecent) {
+        const dateLabel = new Date(updatedTs).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" });
+        recentAlert.textContent = `⚠️ Esta fila se actualizó recientemente (${dateLabel}). Si ya la revisaste, puedes cerrar y continuar con la siguiente fila.`;
+        recentAlert.classList.remove("hidden");
+      } else {
+        recentAlert.classList.add("hidden");
+      }
+    }
+
+    document.getElementById("edit-row-ai-actions")?.classList.remove("hidden");
+    document.getElementById("edit-row-gemini-panel")?.classList.add("hidden");
+
     document.getElementById("edit-field-pieza").value = part.pieza || "";
     document.getElementById("edit-field-modelo").value = part.vehiculo_origen || "";
     document.getElementById("edit-field-anio").value = part.anio || "";
     document.getElementById("edit-field-estado").value = part.estado || "En existencia";
-    document.getElementById("edit-field-demanda").value = ["Alta", "Media", "Baja"].includes(part.demanda)
-      ? part.demanda
-      : (window.aiPriceUpdaterManager ? window.aiPriceUpdaterManager.calculatePartDemand(part.pieza).demanda : "Baja");
+    document.getElementById("edit-field-demanda").value = ["Alta", "Media", "Baja"].includes(part.demanda) ? part.demanda : "";
     document.getElementById("edit-field-cantidad").value = part.cantidad !== undefined ? part.cantidad : 1;
     document.getElementById("edit-field-precio-base").value = part.precio_base || 0;
     document.getElementById("edit-field-precio-minimo").value = part.precio_minimo || 0;
@@ -17534,6 +17607,126 @@ class AppManager {
 
     const modal = document.getElementById("edit-part-modal");
     if (modal) modal.classList.remove("hidden");
+  }
+
+  openRowGeminiHelper(mode) {
+    this.rowGeminiMode = mode === "variant" ? "variant" : "update";
+    const pieza = document.getElementById("edit-field-pieza")?.value.trim() || "";
+    const vehiculo = document.getElementById("edit-field-modelo")?.value.trim() || this.inventoryVehicle || "";
+    const anio = document.getElementById("edit-field-anio")?.value.trim() || "";
+    if (!pieza) {
+      alert("⚠️ Escribe el nombre de la pieza antes de generar el prompt.");
+      return;
+    }
+    const vehicleLabel = [vehiculo, anio].filter(Boolean).join(" ");
+    const panel = document.getElementById("edit-row-gemini-panel");
+    const title = document.getElementById("edit-row-gemini-title");
+    const promptEl = document.getElementById("edit-row-gemini-prompt");
+    const respEl = document.getElementById("edit-row-gemini-response");
+    const statusEl = document.getElementById("edit-row-gemini-status");
+
+    if (this.rowGeminiMode === "variant") {
+      if (title) title.textContent = "Consultar Variante Técnica OEM (solo esta fila)";
+      if (promptEl) {
+        promptEl.value = `Eres catalogador técnico OEM en México. Usa búsqueda web.
+FUENTES PERMITIDAS: exclusivamente documentación técnica oficial del fabricante/importador, manuales de taller/servicio OEM, fichas técnicas, boletines y catálogos técnicos OEM (PROHIBIDO foros, blogs, redes sociales, Wikipedia, NHTSA o sitios de anuncios).
+Vehículo: ${vehicleLabel}
+Pieza única: ${pieza}
+NO modifiques ni cotices precios. Identifica únicamente las variantes técnicas OEM reales de esta pieza (pines/conectores, con/sin ABS, motorización o lado aplicable) y devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
+{"mode":"variant","pieza":"${pieza}","variante":"variante_tecnica_corta","fuente":"https://fuente_oem_valida"}`;
+      }
+    } else {
+      if (title) title.textContent = "Actualización de Compatibilidad, Demanda y Precio OEM (solo esta fila)";
+      if (promptEl) {
+        promptEl.value = `Eres tasador pericial y catalogador OEM en México. Usa búsqueda web.
+REGLAS ESTRICTAS:
+1) Compatibilidad OEM: usa exclusivamente documentación oficial del fabricante, manuales o catálogos técnicos OEM (prohibido foros, blogs, Wikipedia, NHTSA).
+2) Precio: cotiza ÚNICAMENTE pieza usada original OEM (nunca genérica, imitación ni reconstruida). Sondea VARIAS publicaciones MX (nunca un solo anuncio) para obtener la media justa usada y valídala SIEMPRE contra el 50% del precio de pieza nueva original OEM.
+Vehículo: ${vehicleLabel}
+Pieza única: ${pieza}
+Devuelve ÚNICAMENTE JSON válido en 1 línea (sin Markdown):
+{"mode":"update","pieza":"${pieza}","compatibilidad":"compatibilidad_oem_corta","precio_base":0,"demanda":"A|M|B","referencia":"Media MX + ref 50% nueva OEM","fuente":"https://fuente_valida"}`;
+      }
+    }
+    if (respEl) respEl.value = "";
+    if (statusEl) statusEl.textContent = "Copia el prompt, consúltalo en Gemini y pega/importa aquí la respuesta JSON.";
+    panel?.classList.remove("hidden");
+  }
+
+  async copyRowGeminiPrompt() {
+    const promptEl = document.getElementById("edit-row-gemini-prompt");
+    const statusEl = document.getElementById("edit-row-gemini-status");
+    if (!promptEl?.value) return;
+    try {
+      await navigator.clipboard.writeText(promptEl.value);
+      if (statusEl) statusEl.textContent = "Prompt copiado. Consúltalo en Gemini y pega aquí la respuesta JSON.";
+    } catch (_) {
+      promptEl.select();
+      document.execCommand("copy");
+      if (statusEl) statusEl.textContent = "Prompt copiado.";
+    }
+  }
+
+  async loadRowGeminiFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const respEl = document.getElementById("edit-row-gemini-response");
+    if (respEl) respEl.value = await file.text();
+    this.applyRowGeminiResponse();
+  }
+
+  applyRowGeminiResponse() {
+    const respEl = document.getElementById("edit-row-gemini-response");
+    const statusEl = document.getElementById("edit-row-gemini-status");
+    const raw = String(respEl?.value || "").trim();
+    if (!raw) {
+      if (statusEl) statusEl.textContent = "Pega primero la respuesta JSON de Gemini.";
+      return;
+    }
+    let parsed;
+    try {
+      const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+      const s = cleaned.indexOf("{");
+      const e = cleaned.lastIndexOf("}");
+      parsed = JSON.parse(s >= 0 && e > s ? cleaned.slice(s, e + 1) : cleaned);
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `JSON inválido: ${err.message}`;
+      return;
+    }
+
+    if (this.rowGeminiMode === "variant") {
+      const variant = String(parsed.variante || parsed.observacion || "").trim();
+      if (!variant) {
+        if (statusEl) statusEl.textContent = "La respuesta no contiene el campo 'variante'.";
+        return;
+      }
+      const obsEl = document.getElementById("edit-field-observacion");
+      if (obsEl) {
+        const prev = obsEl.value.trim();
+        const tag = `[Variante OEM]: ${variant}`;
+        obsEl.value = prev.includes(tag) ? prev : (prev ? `${prev} | ${tag}` : tag);
+      }
+      if (statusEl) statusEl.textContent = "✓ Variante técnica aplicada únicamente a Observación / Falla. Pulsa Guardar Cambios para confirmar.";
+      return;
+    }
+
+    const compat = String(parsed.compatibilidad || "").trim();
+    const newBase = Math.round(Number(parsed.precio_base || parsed.precio || 0));
+    const demMap = { A: "Alta", M: "Media", B: "Baja", ALTA: "Alta", MEDIA: "Media", BAJA: "Baja" };
+    const demanda = demMap[String(parsed.demanda || "").trim().toUpperCase()] || "";
+
+    if (compat) document.getElementById("edit-field-compatibilidad").value = compat;
+    if (demanda) document.getElementById("edit-field-demanda").value = demanda;
+    if (Number.isFinite(newBase) && newBase > 0) {
+      document.getElementById("edit-field-precio-base").value = newBase;
+      const effDem = demanda || document.getElementById("edit-field-demanda").value || "Media";
+      const min3a1 = (effDem === "Alta" || effDem === "Media")
+        ? Math.max(250, Math.round((newBase / 3) / 50) * 50)
+        : Math.max(150, Math.round((newBase * 0.5) / 50) * 50);
+      document.getElementById("edit-field-precio-minimo").value = min3a1;
+    }
+    if (statusEl) statusEl.textContent = "✓ Datos OEM y precio (3:1 local) cargados en el formulario. Pulsa Guardar Cambios para confirmar.";
   }
 
   refreshEditModalPhotos(partOrId = null) {
@@ -17583,19 +17776,20 @@ class AppManager {
     if (modal) modal.classList.add("hidden");
   }
 
-  saveEditedPart(event) {
+  async saveEditedPart(event) {
     event.preventDefault();
     const id = document.getElementById("edit-field-id").value;
-    if (!id) return;
+    const precioBaseRaw = document.getElementById("edit-field-precio-base").value;
+    const precioMinRaw = document.getElementById("edit-field-precio-minimo").value;
     const updatedData = {
       pieza: document.getElementById("edit-field-pieza").value.trim(),
       vehiculo_origen: document.getElementById("edit-field-modelo").value.trim(),
       anio: document.getElementById("edit-field-anio").value.trim(),
       estado: document.getElementById("edit-field-estado").value,
-      demanda: document.getElementById("edit-field-demanda").value,
+      demanda: document.getElementById("edit-field-demanda").value || "",
       cantidad: parseInt(document.getElementById("edit-field-cantidad").value, 10) || 0,
-      precio_base: parseFloat(document.getElementById("edit-field-precio-base").value) || 0,
-      precio_minimo: parseFloat(document.getElementById("edit-field-precio-minimo").value) || 0,
+      precio_base: precioBaseRaw !== "" ? (parseFloat(precioBaseRaw) || 0) : 0,
+      precio_minimo: precioMinRaw !== "" ? (parseFloat(precioMinRaw) || 0) : 0,
       costo_mercancia_unitario: document.getElementById("edit-field-costo-mercancia").value !== "" ? parseFloat(document.getElementById("edit-field-costo-mercancia").value) : null,
       venta_final: document.getElementById("edit-field-venta-final").value ? parseFloat(document.getElementById("edit-field-venta-final").value) : null,
       fecha_venta: document.getElementById("edit-field-fecha-venta").value || null,
@@ -17603,7 +17797,23 @@ class AppManager {
       observacion: document.getElementById("edit-field-observacion").value.trim(),
       negocio: document.getElementById("edit-field-negocio")?.value || "FaceCar"
     };
-    window.yonkeDB.updatePart(id, updatedData);
+
+    if (!id) {
+      const nextId = typeof window.yonkeDB.getNextPartNumericId === "function"
+        ? await window.yonkeDB.getNextPartNumericId()
+        : Date.now();
+      const created = window.yonkeDB.addPart({ id: nextId, ...updatedData });
+      try { if (created?._cloudSave) await created._cloudSave; } catch (_) {}
+      this.closeEditModal();
+      this.renderInventoryTable();
+      if (window.salesManager) window.salesManager.renderPartsGrid();
+      if (window.dashboardManager) window.dashboardManager.updateUI();
+      alert("✅ ¡Pieza nueva registrada con éxito!");
+      return;
+    }
+
+    const updated = window.yonkeDB.updatePart(id, updatedData);
+    try { if (updated?._cloudSave) await updated._cloudSave; } catch (_) {}
     this.closeEditModal();
     this.renderInventoryTable();
     if (window.salesManager) window.salesManager.renderPartsGrid();
